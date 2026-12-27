@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173d35"><meta name="description" content="raise Likhith — build better days, one small step at a time.">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="icon" href="./assets/icon-192.png">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./reports.css"><title>raise Likhith — Your daily rhythm</title>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar">
+<a href="#today" class="brand" aria-label="raise Likhith home"><img src="./assets/icon-192.png" alt=""><span>raise<small>Likhith</small></span></a>
+<div class="nav-label">YOUR SPACE</div>
+<nav id="nav" aria-label="Main navigation"></nav>
+<div class="side-bottom"><div class="side-note"><span class="side-spark">✦</span><strong>Small steps.<br>Great days.</strong><p>Build a routine that feels like you.</p></div><button class="side-profile" data-action="navigate" data-page="profile"><span class="avatar" id="sideAvatar">L</span><span><strong id="sideName">Likhith</strong><small>Personal space</small></span><span class="push">›</span></button></div>
+</aside>
+<main id="main" class="main" tabindex="-1"></main>
+</div>
+<nav class="mobile-nav" id="mobileNav" aria-label="Mobile navigation"></nav>
+<div id="modal" class="modal" hidden><div class="modal-backdrop" data-action="close"></div><section role="dialog" aria-modal="true" aria-labelledby="dialogTitle" class="dialog" id="dialog"></section></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+<script src="./core.js"></script><script src="./reports.js"></script><script src="./report-ui.js"></script><script src="./app.js"></script>
+</body>
+</html>

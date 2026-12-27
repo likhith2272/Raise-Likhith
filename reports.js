@@ -64,6 +64,15 @@ function summarize(state,p){
  const months=[...byMonth.values()].map(m=>({...m,pct:ratio(m.completed,m.scheduled)}));
  return {period:p,scheduled,completed,missed,pending,logged,loggedDays,perfectDays,scheduledDays,longest,checkins,reflectionCount,moodCounts,pct:ratio(completed,scheduled),activities,days,months,entries};
 }
-const api={period,previous,latestClosed,earliest,summarize,ratio};
+function reviewAlerts(date,hour,created){
+ const tomorrow=R.shift(date,1)
+ return ['month','year'].map(kind=>{
+  const size=kind==='month'?7:4
+  const current=date.slice(0,size)
+  const ending=hour>=20 && current!==tomorrow.slice(0,size)
+  return {kind,key:ending?current:latestClosed(kind,date),ending}
+ }).filter(x=>x.key>=created.slice(0,x.key.length))
+}
+const api={reviewAlerts,period,previous,latestClosed,earliest,summarize,ratio};
 if(typeof module!=='undefined')module.exports=api;else root.RaiseReports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

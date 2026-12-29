@@ -22,36 +22,31 @@ function current(a,date=dateKey()){return configAt(a,date)}
 function version(a,config,date=dateKey()){a.versions=a.versions.filter(v=>v.from!==date);a.versions.push({from:date,config:{...config}});a.versions.sort((x,y)=>x.from.localeCompare(y.from));}
 function due(config,date){return Boolean(config&&config.active&&!config.archived&&config.days.includes(dayIndex(date)))}
 function recordKey(id,date){return id+'|'+date}
-// Keep both source definitions and records. Only link repeated starter sets,
-// never merge arbitrary activities by their display name.
+// Legacy starter copies have no marker. Match their original identity
+// independently of how many other starter pairs remain.
+const activityName=name=>name.trim().replace(/\s+/g,' ').toLowerCase()
+function linkCopies(state,main,copies){
+ const ids=new Set(copies.map(a=>a.id))
+ for(const a of state.activities)if(ids.has(a.id)||ids.has(a.mergedInto))a.mergedInto=main.id
+}
 function linkStarters(state){
  if(state.activities.length<2)return state
  const templates=makeState(state.created).activities.map(a=>a.versions[0].config)
  const buckets=templates.map(()=>[])
- const dateCounts=new Map()
- for(const a of state.activities){
-  if(a.mergedInto||a.custom)continue
-  const first=a.versions[0],last=a.versions.at(-1).config
-  const i=templates.findIndex(t=>['name','icon','category','type','unit'].every(k=>t[k]===first.config[k]&&t[k]===last[k]))
-  if(i<0)continue
-  buckets[i].push(a)
-  if(!dateCounts.has(first.from))dateCounts.set(first.from,new Map())
-  const counts=dateCounts.get(first.from)
-  counts.set(i,(counts.get(i)||0)+1)
+ for(const a of visibleActivities(state)){
+  if(a.custom)continue
+  const first=a.versions[0].config,last=a.versions.at(-1).config
+  const i=templates.findIndex(t=>activityName(first.name)===activityName(t.name)&&
+   activityName(last.name)===activityName(t.name)&&first.type===t.type&&last.type===t.type&&
+   first.icon.replace(/\uFE0F/g,'')===t.icon.replace(/\uFE0F/g,'')&&
+   (['time','check'].includes(t.type)||first.unit===t.unit&&last.unit===t.unit))
+  if(i>=0)buckets[i].push(a)
  }
- const repeated=buckets.filter(group=>group.length>1).length
- for(const group of buckets){
-  const matches=group.filter(a=>{
-   if(a.starter)return true
-   const n=[...dateCounts.get(a.versions[0].from).values()]
-   return repeated>=3&&n.length>=3&&(group.filter(b=>b.versions[0].from===a.versions[0].from).length===1||n.filter(v=>v>1).length>=3)
-  })
+ for(const matches of buckets){
   if(matches.length<2)continue
   const rank=a=>a.deleted?3:a.versions.at(-1).config.archived?2:a.versions.length>1?0:1
   matches.sort((a,b)=>rank(a)-rank(b)||a.versions[0].from.localeCompare(b.versions[0].from)||a.id.localeCompare(b.id))
-  const [main,...copies]=matches
-  const ids=new Set(copies.map(a=>a.id))
-  for(const a of state.activities)if(ids.has(a.id)||ids.has(a.mergedInto))a.mergedInto=main.id
+  linkCopies(state,matches[0],matches.slice(1))
  }
  return state
 }
@@ -102,5 +97,5 @@ function validateConfig(c){return c&&validSections(c.sections)&&typeof c.name===
 function validateState(s){if(!s||s.version!==1||!s.profile||typeof s.profile.name!=='string'||!['system','light','dark'].includes(s.profile.theme)||typeof s.profile.bio!=='string'||typeof s.profile.avatar!=='string'||!Array.isArray(s.activities)||!s.records||!s.journals||!s.reminded||!dateValid(s.created))throw Error('Invalid or unsupported raise Likhith backup.');const ids=new Set();for(const a of s.activities){if(typeof a.id!=='string'||! /^[A-Za-z0-9_-]{1,100}$/.test(a.id)||ids.has(a.id)||!Array.isArray(a.versions)||!a.versions.length||!a.versions.every(v=>dateValid(v.from)&&validateConfig(v.config)))throw Error('Invalid activity definitions in backup.');ids.add(a.id)}for(const [k,r] of Object.entries(s.records)){if(!r||!ids.has(r.activityId)||!dateValid(r.date)||k!==recordKey(r.activityId,r.date)||!validSections(r.checkedSections)||!validateConfig(r.config)||typeof r.notes!=='string')throw Error('Invalid daily record in backup.');const good=r.config.type==='check'?typeof r.value==='boolean':r.config.type==='time'?timeMinutes(r.value)!==null:Number.isFinite(r.value)&&r.value>=0;if(!good)throw Error('Invalid recorded value in backup.')}for(const [k,j] of Object.entries(s.journals)){if(!dateValid(k)||!j||typeof j.note!=='string'||!(j.mood===null||Number.isInteger(j.mood)&&j.mood>=0&&j.mood<=4))throw Error('Invalid journal in backup.')}return s}
 function load(){try{const raw=localStorage.getItem(STORAGE);return raw?linkStarters(validateState(JSON.parse(raw))):makeState()}catch{return makeState()}}
 function save(s){localStorage.setItem(STORAGE,JSON.stringify(s))}
-const api={linkStarters,visibleActivities,sources,sectionsFor,validSections,STORAGE,uid,dateKey,parseDate,shift,dayIndex,week,range,dateValid,timeMinutes,prettyTime,fmtNum,types,icons,categories,colors,baseConfig,newActivity,configAt,current,version,due,recordKey,getRecord,getItems,completion,summary,targetLabel,valueLabel,log,streak,makeState,validateConfig,validateState,load,save};if(typeof module!=='undefined')module.exports=api;else root.Raise=api;
+const api={linkCopies,activityName,linkStarters,visibleActivities,sources,sectionsFor,validSections,STORAGE,uid,dateKey,parseDate,shift,dayIndex,week,range,dateValid,timeMinutes,prettyTime,fmtNum,types,icons,categories,colors,baseConfig,newActivity,configAt,current,version,due,recordKey,getRecord,getItems,completion,summary,targetLabel,valueLabel,log,streak,makeState,validateConfig,validateState,load,save};if(typeof module!=='undefined')module.exports=api;else root.Raise=api;
 })(typeof globalThis!=='undefined'?globalThis:this)

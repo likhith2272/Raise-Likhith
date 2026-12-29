@@ -2,6 +2,14 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),R=require('../core.js'),RR=require('../reports.js');
 const now=R.dateKey(),last=RR.latestClosed('month',now),start=last+'-01',state=R.makeState(start);
 R.log(state,state.activities[0],start,'05:30');state.journals[start]={mood:4,note:'Private reflection'};
+// One legacy duplicate pair, with identical 1/2 progress on each copy.
+const first=R.shift(now,-1),old=R.makeState(first),copy=R.makeState(first).activities[0]
+delete old.activities[0].starter
+delete copy.starter
+copy.versions[0].config.category='Health'
+old.activities.push(copy)
+R.log(old,old.activities[0],first,'05:30')
+R.log(old,copy,first,'05:30')
 const store=new Map([[R.STORAGE,JSON.stringify(state)]]),elements=new Map(),events={};let downloaded=null,printCalled=false;
 const elem=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',hidden:id==='#modal',classList:{add(){},remove(){}},dataset:{},focus(){},addEventListener(){},style:{}});return elements.get(id)};
 const context={console,Date,Math,JSON,Number,String,Boolean,Array,Object,Map,Set,RegExp,Error,Promise,structuredClone,Blob,
@@ -12,6 +20,21 @@ const context={console,Date,Math,JSON,Number,String,Boolean,Array,Object,Map,Set
  URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,
  fetch:async()=>({ok:true,text:async()=>fs.readFileSync('reports.css','utf8')}),crypto:require('node:crypto').webcrypto
 };vm.createContext(context);
+const scripts=['core.js','sync.js','reports.js','report-ui.js','app.js']
+function runInsights(data){
+ store.set(R.STORAGE,JSON.stringify(data))
+ const env=vm.createContext({...context,window:{...context.window}})
+ for(const f of scripts)vm.runInContext(fs.readFileSync(f,'utf8'),env,{filename:f})
+ return elem('#main').innerHTML
+}
+const html=runInsights(old)
+assert.equal(html.split('<h3>Wake up early</h3>').length-1,1)
+assert.match(html,/<h3>Wake up early<\/h3><small>1 \/ 2 days/)
+assert.equal(JSON.parse(store.get(R.STORAGE)).activities.filter(a=>a.mergedInto).length,1)
+copy.custom=true
+assert.match(runInsights(old),/Review duplicates: Wake up early/)
+store.set(R.STORAGE,JSON.stringify(state))
+console.log('PASS single legacy pair in rendered Insights and custom duplicate review')
 for(const f of ['core.js','sync.js','reports.js','report-ui.js','app.js'])vm.runInContext(fs.readFileSync(f,'utf8'),context,{filename:f});
 function click(action,fields={}){return events.click({target:{closest:()=>({dataset:{action,...fields},disabled:false,tagName:'BUTTON',type:'button'})}})}
 (async()=>{assert(elem('#main').innerHTML.includes('Monthly & yearly reports'));await click('open-report',{kind:'month',key:last});assert(elem('#main').innerHTML.includes('Monthly review'));assert(elem('#main').innerHTML.includes('Complete activity ledger'));assert(elem('#main').innerHTML.includes('Completed period'));assert(!elem('#main').innerHTML.includes('Private reflection'));

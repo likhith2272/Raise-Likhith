@@ -16,14 +16,65 @@ const icons=['🌱','☀️','👟','💧','📚','💻','🧘','🏋️','🌙'
 const categories=['Personal','Fitness','Health','Learning','Work','Mindfulness','Other'];
 const colors=['#e7efdd','#f9ebc9','#dcebf4','#eadff4','#f7e3dc','#e1edeb'];
 const baseConfig={name:'',icon:'🌱',category:'Personal',type:'check',target:1,unit:'',direction:'atleast',targetTime:'06:00',days:[0,1,2,3,4,5,6],reminder:false,reminderTime:'08:00',notes:'',active:true,archived:false,color:0};
-function newActivity(config,date=dateKey()){return {id:uid(),versions:[{from:date,config:{...baseConfig,...config}}]}}
+function newActivity(config,date=dateKey(),starter=false){return {...(starter?{starter:true}:{custom:true}),id:uid(),versions:[{from:date,config:{...baseConfig,...config}}]}}
 function configAt(a,date){return [...a.versions].reverse().find(v=>v.from<=date)?.config||null}
 function current(a,date=dateKey()){return configAt(a,date)}
 function version(a,config,date=dateKey()){a.versions=a.versions.filter(v=>v.from!==date);a.versions.push({from:date,config:{...config}});a.versions.sort((x,y)=>x.from.localeCompare(y.from));}
 function due(config,date){return Boolean(config&&config.active&&!config.archived&&config.days.includes(dayIndex(date)))}
 function recordKey(id,date){return id+'|'+date}
-function getRecord(state,id,date){return state.records[recordKey(id,date)]||null}
-function getItems(state,date,history=false){return state.activities.flatMap(a=>{const c=configAt(a,date),r=getRecord(state,a.id,date);if(history&&r)return [{a,c:r.config||c,r}];return due(c,date)?[{a,c:r?.config||c,r}]:[]})}
+// Keep both source definitions and records. Only link repeated starter sets,
+// never merge arbitrary activities by their display name.
+function linkStarters(state){
+ if(state.activities.length<2)return state
+ const templates=makeState(state.created).activities.map(a=>a.versions[0].config)
+ const buckets=templates.map(()=>[])
+ const dateCounts=new Map()
+ for(const a of state.activities){
+  if(a.mergedInto||a.custom)continue
+  const first=a.versions[0],last=a.versions.at(-1).config
+  const i=templates.findIndex(t=>['name','icon','category','type','unit'].every(k=>t[k]===first.config[k]&&t[k]===last[k]))
+  if(i<0)continue
+  buckets[i].push(a)
+  if(!dateCounts.has(first.from))dateCounts.set(first.from,new Map())
+  const counts=dateCounts.get(first.from)
+  counts.set(i,(counts.get(i)||0)+1)
+ }
+ const repeated=buckets.filter(group=>group.length>1).length
+ for(const group of buckets){
+  const matches=group.filter(a=>{
+   if(a.starter)return true
+   const n=[...dateCounts.get(a.versions[0].from).values()]
+   return repeated>=3&&n.length>=3&&(group.filter(b=>b.versions[0].from===a.versions[0].from).length===1||n.filter(v=>v>1).length>=3)
+  })
+  if(matches.length<2)continue
+  const rank=a=>a.deleted?3:a.versions.at(-1).config.archived?2:a.versions.length>1?0:1
+  matches.sort((a,b)=>rank(a)-rank(b)||a.versions[0].from.localeCompare(b.versions[0].from)||a.id.localeCompare(b.id))
+  const [main,...copies]=matches
+  const ids=new Set(copies.map(a=>a.id))
+  for(const a of state.activities)if(ids.has(a.id)||ids.has(a.mergedInto))a.mergedInto=main.id
+ }
+ return state
+}
+function visibleActivities(state){return state.activities.filter(a=>!a.mergedInto)}
+function sources(state,id){return state.activities.filter(a=>a.id===id||a.mergedInto===id)}
+function getRecord(state,id,date){
+ let latest=state.records[recordKey(id,date)]||null
+ for(const a of state.activities){
+  if(a.mergedInto!==id)continue
+  const other=state.records[recordKey(a.id,date)]
+  if(other&&(!latest||other.updatedAt>latest.updatedAt))latest=other
+ }
+ return latest
+}
+function getItems(state,date,history=false){
+ return visibleActivities(state).flatMap(a=>{
+  let c=configAt(a,date)
+  const r=getRecord(state,a.id,date)
+  if(history&&r)return [{a,c:r.config||c,r}]
+  if(history&&!c)c=sources(state,a.id).map(x=>configAt(x,date)).find(x=>due(x,date))
+  return due(c,date)?[{a,c:r?.config||c,r}]:[]
+ })
+}
 function completion(c,r){if(!c||!r)return {done:false,pct:0,status:'Not started'};let done=false,pct=0;
  if(c.type==='check'){done=r.value===true;pct=done?100:0;}
  else if(c.type==='time'){let v=timeMinutes(r.value),t=timeMinutes(c.targetTime);if(v!==null&&t!==null){done=c.direction==='after'?v>=t:v<=t;pct=done?100:0;}}
@@ -42,14 +93,14 @@ function sectionsFor(a,date,r){
 function log(state,a,date,value,notes,checkedSections){const old=getRecord(state,a.id,date),c=old?.config||configAt(a,date);if(!c)throw Error('Activity not found for that date.');state.records[recordKey(a.id,date)]={activityId:a.id,date,value,checkedSections:checkedSections??old?.checkedSections??[],notes:notes??old?.notes??'',config:structuredClone(c),updatedAt:new Date().toISOString()}}
 function streak(state,today=dateKey()){let s=0;for(let i=0;i<3650;i++){const d=shift(today,-i),v=summary(state,d);if(v.total===0)break;if(v.pct===100)s++;else if(i!==0)break;}return s}
 function makeState(today=dateKey()){return {version:1,profile:{name:'Likhith',theme:'system',bio:'',avatar:''},activities:[
-newActivity({name:'Wake up early',icon:'☀️',category:'Personal',type:'time',targetTime:'06:00',direction:'before',color:1},today),
-newActivity({name:'Walking',icon:'👟',category:'Fitness',type:'distance',target:3,unit:'km',color:0},today),
-newActivity({name:'Water intake',icon:'💧',category:'Health',type:'number',target:2000,unit:'ml',color:2},today),
-newActivity({name:'Reading',icon:'📚',category:'Learning',type:'duration',target:30,unit:'min',color:3},today),
-newActivity({name:'Mindful moment',icon:'🧘',category:'Mindfulness',type:'check',color:4},today)],records:{},journals:{},reminded:{},created:today}}
+newActivity({name:'Wake up early',icon:'☀️',category:'Personal',type:'time',targetTime:'06:00',direction:'before',color:1},today,true),
+newActivity({name:'Walking',icon:'👟',category:'Fitness',type:'distance',target:3,unit:'km',color:0},today,true),
+newActivity({name:'Water intake',icon:'💧',category:'Health',type:'number',target:2000,unit:'ml',color:2},today,true),
+newActivity({name:'Reading',icon:'📚',category:'Learning',type:'duration',target:30,unit:'min',color:3},today,true),
+newActivity({name:'Mindful moment',icon:'🧘',category:'Mindfulness',type:'check',color:4},today,true)],records:{},journals:{},reminded:{},created:today}}
 function validateConfig(c){return c&&validSections(c.sections)&&typeof c.name==='string'&&c.name.trim().length>0&&c.name.length<=80&&types.includes(c.type)&&Array.isArray(c.days)&&c.days.length&&c.days.every(x=>Number.isInteger(x)&&x>=0&&x<=6)&&typeof c.active==='boolean'&&typeof c.archived==='boolean'&&typeof c.icon==='string'&&c.icon.length<=30&&typeof c.unit==='string'&&c.unit.length<=24&&typeof c.category==='string'&&typeof c.notes==='string'&&typeof c.reminder==='boolean'&&timeMinutes(c.reminderTime)!==null&&Number.isInteger(c.color)&&c.color>=0&&c.color<colors.length&&(c.type==='check'||(c.type==='time'?timeMinutes(c.targetTime)!==null&&['before','after'].includes(c.direction):Number.isFinite(c.target)&&c.target>=0&&(c.target>0||c.direction==='atmost')&&['atleast','atmost'].includes(c.direction)))}
 function validateState(s){if(!s||s.version!==1||!s.profile||typeof s.profile.name!=='string'||!['system','light','dark'].includes(s.profile.theme)||typeof s.profile.bio!=='string'||typeof s.profile.avatar!=='string'||!Array.isArray(s.activities)||!s.records||!s.journals||!s.reminded||!dateValid(s.created))throw Error('Invalid or unsupported raise Likhith backup.');const ids=new Set();for(const a of s.activities){if(typeof a.id!=='string'||! /^[A-Za-z0-9_-]{1,100}$/.test(a.id)||ids.has(a.id)||!Array.isArray(a.versions)||!a.versions.length||!a.versions.every(v=>dateValid(v.from)&&validateConfig(v.config)))throw Error('Invalid activity definitions in backup.');ids.add(a.id)}for(const [k,r] of Object.entries(s.records)){if(!r||!ids.has(r.activityId)||!dateValid(r.date)||k!==recordKey(r.activityId,r.date)||!validSections(r.checkedSections)||!validateConfig(r.config)||typeof r.notes!=='string')throw Error('Invalid daily record in backup.');const good=r.config.type==='check'?typeof r.value==='boolean':r.config.type==='time'?timeMinutes(r.value)!==null:Number.isFinite(r.value)&&r.value>=0;if(!good)throw Error('Invalid recorded value in backup.')}for(const [k,j] of Object.entries(s.journals)){if(!dateValid(k)||!j||typeof j.note!=='string'||!(j.mood===null||Number.isInteger(j.mood)&&j.mood>=0&&j.mood<=4))throw Error('Invalid journal in backup.')}return s}
-function load(){try{const raw=localStorage.getItem(STORAGE);return raw?validateState(JSON.parse(raw)):makeState()}catch{return makeState()}}
+function load(){try{const raw=localStorage.getItem(STORAGE);return raw?linkStarters(validateState(JSON.parse(raw))):makeState()}catch{return makeState()}}
 function save(s){localStorage.setItem(STORAGE,JSON.stringify(s))}
-const api={sectionsFor,validSections,STORAGE,uid,dateKey,parseDate,shift,dayIndex,week,range,dateValid,timeMinutes,prettyTime,fmtNum,types,icons,categories,colors,baseConfig,newActivity,configAt,current,version,due,recordKey,getRecord,getItems,completion,summary,targetLabel,valueLabel,log,streak,makeState,validateConfig,validateState,load,save};if(typeof module!=='undefined')module.exports=api;else root.Raise=api;
+const api={linkStarters,visibleActivities,sources,sectionsFor,validSections,STORAGE,uid,dateKey,parseDate,shift,dayIndex,week,range,dateValid,timeMinutes,prettyTime,fmtNum,types,icons,categories,colors,baseConfig,newActivity,configAt,current,version,due,recordKey,getRecord,getItems,completion,summary,targetLabel,valueLabel,log,streak,makeState,validateConfig,validateState,load,save};if(typeof module!=='undefined')module.exports=api;else root.Raise=api;
 })(typeof globalThis!=='undefined'?globalThis:this)

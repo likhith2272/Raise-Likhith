@@ -60,7 +60,11 @@ function reconcile(local,base,remote,choice){
   if(value!=null)merged[k]=value
   if(!equal(value,cloud))changes[k]=value
  }
- const result=join(merged,local.reminded)
+ const result=R.linkStarters(structuredClone(join(merged,local.reminded)))
+ for(const a of result.activities){
+  const k='a:'+a.id
+  if(a.mergedInto&&!equal(remote[k],a))changes[k]=a
+ }
  return {result,changes,conflicts}
 }
 function checkpoint(owner,value){

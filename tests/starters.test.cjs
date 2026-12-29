@@ -1,0 +1,50 @@
+const assert=require('node:assert/strict'),R=require('../core.js'),S=require('../sync.js'),RR=require('../reports.js')
+const date='2026-12-29',yesterday=R.shift(date,-1)
+const laptop=R.makeState(yesterday),mobile=R.makeState(date)
+for(const a of [...laptop.activities,...mobile.activities])delete a.starter
+R.log(laptop,laptop.activities[1],yesterday,3)
+R.log(mobile,mobile.activities[1],date,4)
+const deleted=laptop.activities[1]
+R.version(deleted,{...R.current(deleted,date),active:false,archived:true},date)
+deleted.deleted=true
+const cloud=S.split(laptop)
+const plan=S.reconcile(mobile,null,cloud)
+const synced={...cloud,...plan.changes}
+const result=S.join(synced)
+assert.equal(R.visibleActivities(result).length,5)
+assert.equal(R.summary(result,date).total,5)
+assert.equal(R.summary(result,yesterday).total,5)
+assert.equal(R.getRecord(result,mobile.activities[1].id,yesterday).value,3)
+assert.equal(R.getRecord(result,mobile.activities[1].id,date).value,4)
+assert.equal(RR.summarize(result,RR.period('month','2026-12',date)).activities.length,5)
+assert.equal(R.visibleActivities(S.reconcile(laptop,cloud,synced).result).length,5)
+assert.deepEqual(S.reconcile(result,S.split(result),synced).changes,{})
+const both=S.join(synced)
+for(const a of both.activities)delete a.mergedInto
+const original=S.split(both)
+const repair=S.reconcile(both,original,original)
+assert.equal(Object.keys(repair.changes).length,5)
+assert.equal(R.visibleActivities(repair.result).length,5)
+both.activities.push(R.newActivity(R.current(mobile.activities[1],date),date))
+assert.equal(R.visibleActivities(R.linkStarters(both)).length,6)
+console.log('PASS five matching starters, deleted history, monthly totals, two devices and custom activities')
+const overlap=S.join(synced)
+const main=mobile.activities[1].id
+const other=overlap.activities.find(a=>a.mergedInto===main)
+R.log(overlap,other,date,1,'earlier copy')
+overlap.records[R.recordKey(other.id,date)].updatedAt='2026-12-29T05:00:00Z'
+overlap.records[R.recordKey(main,date)].updatedAt='2026-12-29T06:00:00Z'
+assert.equal(R.getRecord(overlap,main,date).value,4)
+assert.equal(R.summary(overlap,date).total,5)
+assert.equal(R.summary(overlap,date).done,1)
+assert.equal(Object.keys(overlap.records).length,3)
+overlap.records[R.recordKey(other.id,date)].updatedAt='2026-12-29T07:00:00Z'
+assert.equal(R.getRecord(overlap,main,date).value,1)
+assert.equal(R.summary(overlap,date).done,0)
+const device=R.makeState(date)
+const account=R.makeState(date)
+R.log(device,device.activities[4],date,true)
+const onboard=S.reconcile(device,null,S.split(account))
+assert.equal(R.visibleActivities(onboard.result).length,5)
+assert.equal(R.summary(onboard.result,date).done,1)
+console.log('PASS same-day overlap uses latest edit and retains both sources')

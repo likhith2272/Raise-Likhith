@@ -34,3 +34,5 @@
 .subsections input:checked+label{text-decoration:line-through;color:var(--muted)}
 
 .avatar img{display:block;min-width:0;min-height:0}button[data-action="remove-avatar"][hidden]{display:none}
+
+[data-sync-status],#cloudError{overflow-wrap:anywhere}#versionList{display:grid;gap:8px}#versionList:empty{display:none}

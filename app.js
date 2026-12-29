@@ -15,7 +15,7 @@ const journal=d=>state.journals[d]||{mood:null,note:''};
 const initials=()=>state.profile.name.trim().slice(0,1).toUpperCase()||'R';
 const avatar=()=>state.profile.avatar&&/^data:image\/(png|jpeg|webp);base64,/.test(state.profile.avatar)?'<img src="'+esc(state.profile.avatar)+'" alt="">':esc(initials());
 const toast=(msg)=>{let t=$('#toast');t.textContent=msg;t.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('visible'),3400)};
-function persist(){try{R.save(state);return true}catch(e){toast('Could not save locally. Export a backup and free browser storage.');return false}}
+
 function updateTheme(){const t=state.profile.theme;document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}
 function navHtml(){return nav.map(([p,i,n])=>'<button class="nav-btn '+(activePage===p?'active':'')+'" data-action="navigate" data-page="'+p+'" '+(activePage===p?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+(p==='today'?'<span class="home-mark"></span>':i)+'</span><span>'+n+'</span></button>').join('')}
 function navigate(p){if(!nav.some(x=>x[0]===p))p='today';if(location.hash.slice(1)!==p)location.hash=p;else{activePage=p;render();window.scrollTo(0,0)}}
@@ -65,10 +65,10 @@ function downloadReportCsv(){const data=activeReport(),quote=v=>'"'+String(v??''
 function printReport(){const ledger=$('#reportPaper details'),wasOpen=ledger?.open;if(ledger)ledger.open=true;const restore=()=>{if(ledger)ledger.open=wasOpen;window.removeEventListener('afterprint',restore)};window.addEventListener('afterprint',restore);window.print()}
 
 function renderInsights(){if(reportMode!=='overview')return renderCalendarReport();let days=R.range(today(),reportPeriod),tot=0,done=0,perfect=0;const by=new Map();for(const d of days){const s=R.summary(state,d);tot+=s.total;done+=s.done;if(s.total&&s.pct===100)perfect++;for(const {a,c,r} of R.getItems(state,d,true)){let x=by.get(a.id)||{c,done:0,total:0};x.total++;if(R.completion(c,r).done)x.done++;by.set(a.id,x)}}const pct=tot?Math.round(done/tot*100):0;let list=[...by.values()].sort((a,b)=>b.done/b.total-a.done/a.total);return top()+pageIntro('Your progress','See consistency grow over time.','<div class="period-picker"><select aria-label="Report period" id="reportPeriod"><option value="7" '+(reportPeriod===7?'selected':'')+'>Last 7 days</option><option value="30" '+(reportPeriod===30?'selected':'')+'>Last 30 days</option><option value="90" '+(reportPeriod===90?'selected':'')+'>Last 90 days</option></select></div>')+'<div class="metrics">'+metric('✓',pct+'%','Completion rate')+metric('✦',done,'Activities completed')+metric('🔥',perfect,'Perfect days')+'</div>'+reportLaunch()+'<div class="dashboard-grid"><section class="panel"><h2>Activity consistency</h2><p class="caption">Completed out of scheduled days</p>'+(list.length?list.map(x=>{let p=Math.round(x.done/x.total*100);return '<div class="report-row">'+itemIcon(x.c)+'<div><h3>'+esc(x.c.name)+'</h3><small>'+x.done+' / '+x.total+' days</small><div class="bar"><div style="width:'+p+'%"></div></div></div><span class="rate">'+p+'%</span></div>'}).join(''):'<div class="empty">Your tracking data will appear here.</div>')+'</section><div class="right-stack"><section class="panel"><h2>Recent rhythm</h2><p class="caption">Last seven days</p>'+chart(R.range(today(),7))+'</section><section class="panel"><h2>Current streak</h2><p style="font-size:35px;font-weight:700;letter-spacing:-1px;margin:10px 0">'+R.streak(state)+' days</p><p class="caption">Consecutive days with every scheduled habit completed.</p></section></div></div>'}
-function renderProfile(){const cloud=readCloud();return top()+pageIntro('Your profile','Make raise Likhith feel like your own space.')+'<div class="tab-page"><section class="panel"><div class="profile-top"><span class="avatar">'+avatar()+'</span><div><h2>'+esc(state.profile.name)+'</h2><p class="caption">'+esc(state.profile.bio||'Your personal daily tracker')+'</p></div></div><form id="profileForm" class="form" style="margin-top:18px"><div class="form-row"><div><label for="profileName">Display name</label><input id="profileName" maxlength="60" required value="'+esc(state.profile.name)+'"></div><div><label for="profileTheme">Appearance</label><select id="profileTheme">'+['system','light','dark'].map(t=>'<option value="'+t+'" '+(state.profile.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select></div></div><div><label for="profileBio">Personal motto (optional)</label><input id="profileBio" maxlength="120" value="'+esc(state.profile.bio)+'" placeholder="What keeps you going?"></div><div><label for="profilePhoto">Profile photo (optional)</label><input id="profilePhoto" type="file" accept="image/png,image/jpeg,image/webp"><p class="helper">JPEG, PNG or WebP. Photos are resized and saved automatically on this device.</p></div><div class="form-actions">'+'<button type="button" class="secondary" data-action="remove-avatar" '+(state.profile.avatar?'':'hidden')+'>Remove photo</button>'+'<button class="primary" type="submit">Save profile</button></div></form></section><div class="profile-grid"><section class="panel"><h2>Data & backup</h2><p class="caption">Your data stays on this browser by default. Export regularly to protect it.</p><div class="button-stack"><button class="secondary" data-action="export">Export backup</button><button class="secondary" data-action="import">Import backup</button><button class="secondary" data-action="csv">Export CSV</button></div></section><section class="panel"><h2>Optional cloud backup</h2><p class="caption">'+(cloud?.url?'Configured: '+esc(cloud.session?.user?.email||'not signed in'):'Connect your own Supabase project to back up and restore data across devices.')+'</p><div class="button-stack"><button class="secondary" data-action="cloud">Cloud settings</button></div></section><section class="panel"><h2>Install raise Likhith</h2><p class="caption">Add to your phone’s home screen for a full-screen, offline-capable experience.</p><div class="button-stack"><button class="primary" data-action="install">Install app</button></div></section><section class="panel"><h2>Reminders</h2><p class="caption">Monthly reviews are scheduled for 8 PM local time on the last day of each month. December 31 also includes a yearly review. Missed alerts appear when you return. Browser reminders work while raise Likhith is running. Closed-app delivery is not guaranteed.</p><div class="button-stack"><button class="secondary" data-action="notify-permission">Enable notifications</button><button class="secondary" data-action="reminders">View reminders</button></div></section></div></div>'}
+function renderProfile(){const cloud=readCloud();return top()+pageIntro('Your profile','Make raise Likhith feel like your own space.')+'<div class="tab-page"><section class="panel"><div class="profile-top"><span class="avatar">'+avatar()+'</span><div><h2>'+esc(state.profile.name)+'</h2><p class="caption">'+esc(state.profile.bio||'Your personal daily tracker')+'</p></div></div><form id="profileForm" class="form" style="margin-top:18px"><div class="form-row"><div><label for="profileName">Display name</label><input id="profileName" maxlength="60" required value="'+esc(state.profile.name)+'"></div><div><label for="profileTheme">Appearance</label><select id="profileTheme">'+['system','light','dark'].map(t=>'<option value="'+t+'" '+(state.profile.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select></div></div><div><label for="profileBio">Personal motto (optional)</label><input id="profileBio" maxlength="120" value="'+esc(state.profile.bio)+'" placeholder="What keeps you going?"></div><div><label for="profilePhoto">Profile photo (optional)</label><input id="profilePhoto" type="file" accept="image/png,image/jpeg,image/webp"><p class="helper">JPEG, PNG or WebP. Photos are resized and saved automatically on this device.</p></div><div class="form-actions">'+'<button type="button" class="secondary" data-action="remove-avatar" '+(state.profile.avatar?'':'hidden')+'>Remove photo</button>'+'<button class="primary" type="submit">Save profile</button></div></form></section><div class="profile-grid"><section class="panel"><h2>Data & backup</h2><p class="caption">Your data stays on this browser by default. Export regularly to protect it.</p><div class="button-stack"><button class="secondary" data-action="export">Export backup</button><button class="secondary" data-action="import">Import backup</button><button class="secondary" data-action="csv">Export CSV</button></div></section><section class="panel"><h2>Automatic cloud backup</h2><p data-sync-status role="status" class="caption">'+esc(statusText())+'</p><p class="caption">'+(cloud?.url?'Configured: '+esc(cloud.session?.user?.email||'not signed in'):'Connect your own Supabase project to back up and restore data across devices.')+'</p><div class="button-stack"><button class="secondary" data-action="cloud">Cloud settings</button></div></section><section class="panel"><h2>Install raise Likhith</h2><p class="caption">Add to your phone’s home screen for a full-screen, offline-capable experience.</p><div class="button-stack"><button class="primary" data-action="install">Install app</button></div></section><section class="panel"><h2>Reminders</h2><p class="caption">Monthly reviews are scheduled for 8 PM local time on the last day of each month. December 31 also includes a yearly review. Missed alerts appear when you return. Browser reminders work while raise Likhith is running. Closed-app delivery is not guaranteed.</p><div class="button-stack"><button class="secondary" data-action="notify-permission">Enable notifications</button><button class="secondary" data-action="reminders">View reminders</button></div></section></div></div>'}
 function render(){updateTheme();$('#nav').innerHTML=navHtml();$('#mobileNav').innerHTML=navHtml();$('#sideName').textContent=state.profile.name;$('#sideAvatar').innerHTML=avatar();$('#main').innerHTML=({today:renderToday,activities:renderActivities,history:renderHistory,insights:renderInsights,profile:renderProfile}[activePage])()}
 function openDialog(title,body,kind=''){lastFocus=document.activeElement;dialogKind=kind;$('#dialog').innerHTML='<div class="dialog-header"><h2 id="dialogTitle">'+esc(title)+'</h2><button class="close-btn" data-action="close" aria-label="Close">×</button></div>'+body;$('#modal').hidden=false;document.body.style.overflow='hidden';$('#dialog').querySelector('input,textarea,select,button')?.focus()}
-function closeDialog(){if($('#modal').hidden)return;$('#modal').hidden=true;document.body.style.overflow='';dialogKind='';if(lastFocus?.isConnected)lastFocus.focus();lastFocus=null}
+function closeDialog(){if($('#modal').hidden)return;$('#modal').hidden=true;document.body.style.overflow='';dialogKind='';if(lastFocus?.isConnected)lastFocus.focus();if(activePage==='profile'&&lastFocus?.dataset?.action==='cloud')render();lastFocus=null}
 let draft=null,editId=null;
 function getEditor(name,body){openDialog(name,body,'editor')}
 function editActivity(id){const a=id?getA(id):null;editId=id||null;draft=structuredClone(a?cfg(a):R.baseConfig);renderEditor()}
@@ -118,10 +118,202 @@ function exportBackup(){download('raise-likhith-backup-'+today()+'.json',JSON.st
 function exportCsv(){const quote=v=>'"'+String(v??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"';const rows=[['Date','Activity','Type','Target','Value','Completed','Notes'],...Object.values(state.records).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>[r.date,r.config.name,r.config.type,R.targetLabel(r.config),r.value,R.completion(r.config,r).done?'Yes':'No',r.notes])];download('raise-likhith-records-'+today()+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv');toast('CSV exported.')}
 const cloudKey='raise-likhith-cloud-v1';function readCloud(){try{return JSON.parse(localStorage.getItem(cloudKey)||'null')}catch{return null}}
 function storeCloud(c){localStorage.setItem(cloudKey,JSON.stringify(c))}
-function cloudDialog(){const c=readCloud()||{};openDialog('Cloud backup','<div class="form"><div class="notice">Optional: create a free Supabase project and run the included <b>supabase.sql</b> file in its SQL editor. Use only your project’s public anon / publishable key, never its service-role key. Backups are manual to avoid overwriting newer data.</div><form id="cloudConfig" class="form"><div><label for="cloudUrl">Supabase project URL</label><input id="cloudUrl" type="url" placeholder="https://…supabase.co" value="'+esc(c.url||'')+'" required></div><div><label for="cloudApiKey">Public anon / publishable key</label><input id="cloudApiKey" placeholder="Public API key" required value="'+esc(c.key||'')+'"></div><button class="secondary" type="submit">Save connection</button></form>'+(c.url?c.session?.user?'<p>Signed in as <strong>'+esc(c.session.user.email)+'</strong></p><button class="primary" data-action="cloud-upload">Back up this device</button><button class="secondary" data-action="cloud-download">Restore cloud backup</button><button class="secondary" data-action="cloud-logout">Sign out</button>':'<form id="cloudAuth" class="form"><div><label for="cloudEmail">Email</label><input id="cloudEmail" required type="email" autocomplete="email"></div><div><label for="cloudPassword">Password</label><input id="cloudPassword" required type="password" minlength="6" autocomplete="current-password"></div><div class="form-actions"><button class="secondary" type="submit" name="mode" value="signup">Create account</button><button class="primary" type="submit" name="mode" value="signin">Sign in</button></div></form>':'')+'<div class="form-error" id="cloudError" role="status"></div></div>','cloud')}
-async function cloudReq(c,path,opts={},token=null){const res=await fetch(c.url+path,{...opts,headers:{'apikey':c.key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const txt=await res.text();let j;try{j=txt?JSON.parse(txt):null}catch{j=txt}if(!res.ok)throw Error(j?.message||j?.msg||j?.error_description||'Cloud request failed ('+res.status+')');return j}
-async function session(c){if(!c.session?.refresh_token)throw Error('Sign in first.');if(!c.session.expires_at||Date.now()/1000>c.session.expires_at-60){const s=await cloudReq(c,'/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:c.session.refresh_token})});c.session=s;storeCloud(c)}return c.session}
-async function cloudAction(action){try{let c=readCloud();if(!c)throw Error('Configure cloud backup first.');const s=await session(c);if(action==='cloud-upload'){if(!confirm('Replace the cloud backup with all data on this device? Export a local backup first if needed.'))return;await cloudReq(c,'/rest/v1/raise_backups?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:s.user.id,payload:state,updated_at:new Date().toISOString()})},s.access_token);toast('Cloud backup saved.')}else{const list=await cloudReq(c,'/rest/v1/raise_backups?select=payload,updated_at&user_id=eq.'+encodeURIComponent(s.user.id),{},s.access_token);if(!list?.length)throw Error('No cloud backup found.');const backup=R.validateState(list[0].payload);if(!confirm('Restore the cloud backup dated '+new Date(list[0].updated_at).toLocaleString()+'? It will replace local data. Export first if needed.'))return;state=backup;persist();closeDialog();render();toast('Cloud backup restored.')}}catch(e){if($('#cloudError'))$('#cloudError').textContent=e.message;else toast(e.message)}}
+const S=globalThis.RaiseSync
+let timer,busy=false,queued=false,syncMessage='',versions=[],conflict=null
+let disk=localStorage.getItem(R.STORAGE),invalid=false
+if(disk!==null){
+ try{R.validateState(JSON.parse(disk))}catch{invalid=true}
+}
+const owner=c=>c.url+'|'+c.session.user.id
+const enabled=c=>!!(c?.session?.user&&c.link===owner(c)&&c.auto)
+const formatStamp=t=>t?new Date(t).toLocaleString():'Not yet backed up'
+function statusText(){
+ const c=readCloud()
+ return (syncMessage||(enabled(c)?'Automatic sync enabled':'Automatic sync off'))+' · Last cloud backup: '+formatStamp(c?.saved)
+}
+function status(msg){
+ syncMessage=msg
+ for(const el of $$('[data-sync-status]'))el.textContent=statusText()
+}
+function schedule(delay=1100){
+ if(!enabled(readCloud())||conflict)return
+ clearTimeout(timer)
+ if(navigator.onLine===false){status('Offline · changes saved on this device');return}
+ status('Checking for changes…')
+ timer=setTimeout(syncNow,delay)
+}
+function saveLocal(value){
+ if(invalid)throw Error('Unreadable local data. Storage left untouched.')
+ if(localStorage.getItem(R.STORAGE)!==disk)throw Error('Another tab changed your data. Reload before editing.')
+ R.save(value)
+ disk=JSON.stringify(value)
+}
+function persist(){
+ try{saveLocal(state);schedule();return true}
+ catch(e){status('Local save failed · sync paused');toast(e.name==='QuotaExceededError'?'Storage full. Export your data now.':e.message);return false}
+}
+function cloudDialog(){
+ const c=readCloud()||{},signed=c.session?.user
+ let html='<div class="form"><p class="notice" data-sync-status role="status">'+esc(statusText())+'</p>'
+ if(!signed){
+  html+='<p class="helper">Run supabase.sql in your own Free project. Use only the public publishable key.</p>'+
+   '<form class="form" id="cloudConfig"><div><label for="cloudUrl">Supabase project URL</label><input id="cloudUrl" type="url" required value="'+esc(c.url)+'"></div>'+
+   '<div><label for="cloudApiKey">Publishable key</label><input id="cloudApiKey" required value="'+esc(c.key)+'"></div><button class="secondary">Save connection</button></form>'
+  if(c.url)html+='<form class="form" id="cloudAuth"><div><label for="cloudEmail">Email</label><input id="cloudEmail" type="email" autocomplete="email" required></div>'+
+   '<div><label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password" minlength="8" required></div>'+
+   '<div class="form-actions"><button class="secondary" name="mode" value="signup">Create account</button><button class="primary" name="mode" value="signin">Sign in</button></div></form>'
+ }else{
+  html+='<p>Signed in as '+esc(signed.email)+'</p>'
+  if(enabled(c)){
+   html+='<button class="primary" data-action="sync-now">Sync now</button>'
+   if(conflict)html+='<div class="notice">Both copies changed. Review the JSON files before choosing which copy to keep for these entries: '+esc(conflict.keys.slice(0,8).join(', '))+'</div>'+
+    '<button class="secondary" data-action="sync-pair">Download both copies</button><button class="secondary" data-action="sync-device">Keep device edits</button><button class="secondary" data-action="sync-cloud">Keep cloud edits</button>'
+   html+='<button class="secondary" data-action="sync-pause">Pause automatic sync</button>'
+  }else html+='<p class="helper">Export JSON first. Enabling sync links this browser to this account and merges existing entries.</p><button class="primary" data-action="sync-start">Enable automatic sync</button>'
+  html+='<button class="secondary" data-action="sync-list">Recovery versions</button><div id="versionList"></div><button class="secondary" data-action="cloud-logout">Sign out</button>'
+ }
+ openDialog('Cloud settings',html+'<div id="cloudError" class="form-error" role="alert"></div></div>','cloud')
+}
+function cloudError(e){
+ const el=$('#cloudError')
+ if(el)el.textContent=e.message
+ else toast(e.message)
+}
+async function rpc(c,args){
+ const auth=await session(c)
+ if(!auth?.user?.id||!auth.access_token)throw Error('Please sign in again.');if(c.link&&owner(c)!==c.link)throw Error('Sign in with the original account.')
+ return cloudReq(c,'/rest/v1/rpc/raise_sync',{method:'POST',body:JSON.stringify(args)},auth.access_token)
+}
+function stillLinked(c){
+ const live=readCloud()
+ return enabled(live)&&live.link===c.link&&live.generation===c.generation
+}
+async function syncOnce(choice){
+ const c=readCloud()
+ if(!enabled(c))return
+ if(!S)throw Error('Refresh to load the new version.')
+ if(navigator.onLine===false){status('Offline · waiting to sync');return}
+ if(invalid||disk!==localStorage.getItem(R.STORAGE)||JSON.stringify(state)!==disk)throw Error('Local data changed or could not be saved. Export JSON before reloading.')
+ const start=disk
+ const id=c.link+'|'+c.generation
+ const prior=await S.checkpoint(id)
+ const reply=await rpc(c,{since_rev:prior?.rev||0})
+ if(!stillLinked(c))return
+ if(start!==disk){queued=true;return}
+ if(prior&&reply.rev<prior.rev)throw Error('Cloud history changed. Sync stopped.')
+ const remote={...prior?.items,...reply.items}
+ if(!Number.isSafeInteger(reply.rev)||reply.rev<0||reply.rev&&!reply.items)throw Error('Unexpected cloud response.')
+ if(!reply.rev&&reply.legacy)Object.assign(remote,S.split(R.validateState(reply.legacy)))
+ const plan=S.reconcile(state,prior?.items,remote,choice)
+ if(plan.conflicts.length){
+  if(!choice||!conflict||conflict.start!==start||conflict.rev!==reply.rev){
+   conflict={start,rev:reply.rev,keys:plan.conflicts,cloud:S.join(remote)}
+   status('Conflicting edits · open Cloud settings to review')
+   if(dialogKind==='cloud')cloudDialog()
+   return
+  }
+ }
+ conflict=null
+ const desired=S.split(plan.result)
+ const delta=reply.rev?plan.changes:desired
+ const writing=Object.keys(delta).length>0
+ if(!reply.rev&&!reply.legacy&&(S.pristine(state)||(!state.activities.length&&!Object.keys(state.journals).length))){
+  status('Waiting for your first change · cloud is empty')
+  return
+ }
+ if(start!==localStorage.getItem(R.STORAGE))throw Error('Reload to see changes from another tab.')
+ const ack=writing?await rpc(c,{since_rev:reply.rev,changes:delta}):reply
+ if(!stillLinked(c))return
+ if(!ack.saved||ack.rev!==reply.rev+(writing?1:0))throw Error('Cloud write could not be verified.')
+ if(start!==disk){
+  // A later local edit must be compared to the version actually submitted.
+  if(writing){
+   const current=S.reconcile(state,S.split(JSON.parse(start)),desired)
+   if(!current.conflicts.length){saveLocal(current.result);state=current.result;await S.checkpoint(id,{rev:ack.rev,items:desired})}
+  }
+  queued=true;return
+ }
+ for(const k of Object.keys(state.reminded))if(k.startsWith('clear|'))delete state.reminded[k]
+ if(!S.equal(state,plan.result)||JSON.stringify(state)!==disk){
+  saveLocal(plan.result)
+  state=plan.result
+  if($('#modal').hidden&&!document.activeElement?.matches?.('input,textarea,select'))render()
+  else status('Cloud updates saved · reopen the page to refresh')
+ }
+ if(!prior||prior.rev!==ack.rev)await S.checkpoint(id,{rev:ack.rev,items:desired})
+ if(!stillLinked(c))return
+ const live=readCloud()
+ live.saved=ack.saved
+ storeCloud(live)
+ status('Synced')
+ if(dialogKind==='cloud'&&choice)cloudDialog()
+}
+async function syncNow(choice){
+ if(busy){queued=true;return}
+ if(!enabled(readCloud())||(!choice&&conflict))return
+ busy=true
+ status('Syncing…')
+ try{
+  if(navigator.locks)await navigator.locks.request('raise-cloud-sync',()=>syncOnce(choice))
+  else await syncOnce(choice)
+ }catch(e){status('Sync pending · '+e.message)}
+ finally{busy=false;if(queued){queued=false;schedule()}}
+}
+function downloadState(s,label){
+ download('raise-'+label+'-'+today()+'.json',JSON.stringify(s,null,2),'application/json')
+}
+async function cloudAction(action,version){
+ if(busy){toast('Please wait for sync to finish.');return}
+ const c=readCloud()
+ try{
+  if(action==='sync-start'){
+   if(c.link&&c.link!==owner(c))throw Error('Use the original account or a separate browser profile.')
+   if(!confirm('Link this tracker to '+c.session.user.email+'? Existing entries will be merged. Export a JSON backup first.'))return
+   c.link=owner(c);c.generation=c.generation||R.uid();c.auto=true
+   storeCloud(c);cloudDialog();await syncNow();return
+  }
+  if(action==='sync-now'){conflict=null;await syncNow();return}
+  if(action==='sync-pair'&&conflict){
+   downloadState(state,'device');downloadState(conflict.cloud,'cloud');return
+  }
+  if(['sync-device','sync-cloud'].includes(action)&&conflict){
+   if(confirm('Resolve all listed conflicts using the '+action.slice(5)+' copy? Save both copies first.'))await syncNow(action.slice(5))
+   return
+  }
+  if(action==='sync-list'){
+   const reply=await rpc(c,{since_rev:0})
+   versions=reply.versions||[]
+   const el=$('#versionList')
+   if(el)el.innerHTML='<p class="helper">Download a recovery JSON. Pause sync before importing it from Profile.</p>'+
+    versions.map(v=>'<button class="secondary" data-action="sync-version" data-rev="'+Number(v.rev)+'">#'+Number(v.rev)+' · '+esc(formatStamp(v.saved))+'</button>').join('')+
+    '<button class="secondary" data-action="sync-version" data-rev="-1">Original manual backup (if available)</button>'
+   return
+  }
+  if(action==='sync-version'){
+   const rev=Number(version)
+   const copy=await rpc(c,{restore_rev:rev})
+   if(!copy.items&&!copy.legacy)throw Error('No saved version here.')
+   downloadState(copy.legacy?R.validateState(copy.legacy):S.join(copy.items),'backup-'+rev);return
+  }
+  if(action==='sync-pause'||action==='cloud-logout'){
+   c.auto=false;conflict=null;clearTimeout(timer)
+   if(action==='cloud-logout'){
+    const token=c.session?.access_token
+    delete c.session
+    if(token)cloudReq(c,'/auth/v1/logout?scope=local',{method:'POST'},token).catch(()=>{})
+   }
+   storeCloud(c);status('Automatic sync off');cloudDialog()
+  }
+ }catch(e){cloudError(e)}
+}
+window.addEventListener('online',()=>schedule(0))
+window.addEventListener('offline',()=>{if(enabled(readCloud()))status('Offline · waiting to sync')})
+window.addEventListener('focus',()=>{if(!conflict)schedule(600)})
+setInterval(()=>{if(!document.hidden&&!conflict&&enabled(readCloud()))syncNow()},120000)
+
+async function cloudReq(c,path,opts={},token=null){const res=await fetch(c.url+path,{signal:globalThis.AbortSignal?.timeout?.(30000),...opts,headers:{'apikey':c.key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const txt=await res.text();let j;try{j=txt?JSON.parse(txt):null}catch{j=txt}if(!res.ok)throw Error(j?.message||j?.msg||j?.error_description||'Cloud request failed ('+res.status+')');return j}
+async function session(c){if(!c.session?.refresh_token)throw Error('Sign in first.');if(!c.session.expires_at||Date.now()/1000>c.session.expires_at-60){const s=await cloudReq(c,'/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:c.session.refresh_token})});if(readCloud()?.session?.refresh_token!==c.session.refresh_token)throw Error('Session changed. Retry.');c.session=s;storeCloud({...readCloud(),session:s})}return c.session}
+
 function install(){if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.finally(()=>{deferredInstall=null});return}openDialog('Install raise Likhith','<div class="form"><p><strong>Android:</strong> Open the deployed site in Chrome, tap the three-dot menu, then choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p><p><strong>iPhone:</strong> Open Safari, tap Share, then Add to Home Screen.</p><p class="caption">The site must be hosted over HTTPS. Once installed, the app can open offline after the initial load.</p><button class="primary" data-action="close">Got it</button></div>')}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;if(b.tagName==='BUTTON'&&b.type==='submit'&&!b.closest('form'))e.preventDefault();const a=b.dataset.action,id=b.dataset.id,d=b.dataset.date;switch(a){
 case 'navigate':if(b.dataset.page==='insights')reportMode='overview';navigate(b.dataset.page);break;case 'open-report':openReport(b.dataset.kind,b.dataset.key);break;case 'report-overview':reportMode='overview';render();window.scrollTo(0,0);break;case 'report-html':await downloadReportHtml();break;case 'report-csv':downloadReportCsv();break;case 'report-print':printReport();break;case 'add':editActivity();break;case 'edit':editActivity(id);break;case 'close':closeDialog();break;case 'select-date':selected=d;month=d.slice(0,7);render();break;
@@ -148,13 +340,14 @@ case 'draft-type':readDraft();if(draft.type===b.dataset.type)break;draft.type=b.
 case 'draft-day':readDraft();{let n=Number(b.dataset.day);draft.days=draft.days.includes(n)?draft.days.filter(x=>x!==n):[...draft.days,n].sort((a,b)=>a-b)}renderEditor();break;
 case 'draft-schedule':readDraft();draft.days=b.dataset.schedule==='daily'?[0,1,2,3,4,5,6]:b.dataset.schedule==='weekdays'?[0,1,2,3,4]:[5,6];renderEditor();break;
 case 'increment':{let f=$('#logValue');f.value=Math.min(1e9,Number(f.value||0)+Number(b.dataset.value));break}
-case 'clear-log':if(confirm('Clear this daily entry?')){delete state.records[R.recordKey(id,d)];persist();closeDialog();render();toast('Entry cleared.')}break;
+case 'clear-log':if(confirm('Clear this daily entry?')){state.reminded['clear|'+R.recordKey(id,d)]=true;delete state.records[R.recordKey(id,d)];persist();closeDialog();render();toast('Entry cleared.')}break;
 case 'mood':{let j=journal(selected);state.journals[selected]={mood:Number(b.dataset.mood),note:$('#journalText')?.value??j.note};persist();render();toast('Mood saved.');break}
 case 'journal':state.journals[selected]={...journal(selected),note:$('#journalText').value};persist();toast('Reflection saved.');break;
 case 'remove-avatar':photoRequest++;savePhoto('');break;
 case 'export':exportBackup();break;case 'csv':exportCsv();break;case 'import':$('#importFile').click();break;
 case 'reminders':showReminders();break;case 'notify-permission':await notifyPermission();break;case 'install':install();break;
-case 'cloud':cloudDialog();break;case 'cloud-upload':case 'cloud-download':await cloudAction(a);break;case 'cloud-logout':{const c=readCloud();delete c.session;storeCloud(c);cloudDialog();toast('Signed out locally.');break}
+case 'cloud':cloudDialog();break;
+case 'sync-list':case 'sync-version':case 'sync-pause':case 'sync-start':case 'sync-device':case 'sync-cloud':case 'sync-pair':case 'sync-now':case 'cloud-logout':await cloudAction(a,b.dataset.rev);break
 }});
 let photoRequest=0
 function savePhoto(value){
@@ -203,13 +396,17 @@ if(!R.validSections(draft.sections)){
 draft.name=draft.name.trim();draft.unit=draft.unit.trim();if(!R.validateConfig(draft)){ $('#formError').textContent='Enter a name, a valid goal and at least one repeat day.';return}if(editId)R.version(getA(editId),draft);else state.activities.push(R.newActivity(draft));persist();closeDialog();selected=today();render();toast(editId?'Activity updated.':'New activity created.');break;
 case 'logForm':{let a=getA(f.dataset.id),d=f.dataset.date,r=R.getRecord(state,a.id,d),c=r?.config||R.configAt(a,d),val=c.type==='check'?$('#logCheck').checked:c.type==='time'?$('#logValue').value:Number($('#logValue').value);R.log(state,a,d,val,$('#logNotes').value,new FormData(f).getAll('section'));persist();closeDialog();render();toast(R.completion(c,R.getRecord(state,a.id,d)).done?'Great job! Goal completed.':'Progress saved.');break}
 case 'profileForm':{let name=$('#profileName').value.trim();if(!name){toast('Enter your name.');return}const previous=state.profile;state.profile={...previous,name,theme:$('#profileTheme').value,bio:$('#profileBio').value.trim()};if(!persist()){state.profile=previous;return}render();toast('Profile saved.');break}
-case 'cloudConfig':{try{let url=new URL($('#cloudUrl').value.trim());if(url.protocol!=='https:'||url.pathname!=='/'||url.search||url.hash||url.username||url.password||!url.hostname.endsWith('.supabase.co'))throw Error('Enter the HTTPS URL of your Supabase project.');const key=$('#cloudApiKey').value.trim();if(!key||key.startsWith('sb_secret_'))throw Error('Use a public publishable or anon key, never a secret key.');if(key.includes('.')){try{const payload=JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(payload.role==='service_role')throw Error('Service-role keys are not allowed.')}catch(err){if(err.message.includes('Service-role'))throw err}}let old=readCloud();storeCloud({url:url.origin,key,...(old?.url===url.origin&&old?.key===key?{session:old.session}:{})});cloudDialog();toast('Cloud connection saved.')}catch(err){$('#cloudError').textContent=err.message}break}
-case 'cloudAuth':{try{const c=readCloud(),email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value,signup=e.submitter?.value==='signup';const r=await cloudReq(c,signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})});if(!r.access_token){$('#cloudError').textContent='Check your email to confirm the account, then sign in.';return}c.session=r;storeCloud(c);cloudDialog();toast('Signed in.')}catch(err){$('#cloudError').textContent=err.message}break}
+case 'cloudConfig':{try{let url=new URL($('#cloudUrl').value.trim());if(url.protocol!=='https:'||url.pathname!=='/'||url.search||url.hash||url.username||url.password||!url.hostname.endsWith('.supabase.co'))throw Error('Enter the HTTPS URL of your Supabase project.');const key=$('#cloudApiKey').value.trim();if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)&&!/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(key))throw Error('Use a public publishable or anon key, never a secret key.');if(key.includes('.')){try{const payload=JSON.parse(atob(key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(payload.role!=='anon')throw Error('Invalid role')}catch(err){throw Error('Use only the public anon or publishable key.')}}let old=readCloud();if(old?.link&&old.url!==url.origin)throw Error('This browser is linked to another project. Use a separate browser profile.');storeCloud({...old,url:url.origin,key});cloudDialog();toast('Cloud connection saved.')}catch(err){$('#cloudError').textContent=err.message}break}
+case 'cloudAuth':{try{const c=readCloud(),email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value,signup=e.submitter?.value==='signup';const r=await cloudReq(c,signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})});if(!r.access_token){$('#cloudError').textContent='Check your email to confirm the account, then sign in.';return}c.session=r;if(c.link&&c.link!==owner(c))throw Error('This browser belongs to another tracker account. Use a separate browser profile.');storeCloud(c);cloudDialog();toast('Signed in.');schedule()}catch(err){$('#cloudError').textContent=err.message}break}
 }});
-$('#importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>20*1024*1024)throw Error('Backup file is too large.');const incoming=R.validateState(JSON.parse(await file.text()));if(confirm('Replace your current data with this backup? Export your current data first if needed.')){state=incoming;persist();render();toast('Backup imported.')}}catch(err){toast(err.message||'Invalid backup file.')}finally{e.target.value=''}});
+$('#importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>20*1024*1024)throw Error('Backup file is too large.');const incoming=R.validateState(JSON.parse(await file.text()));if(confirm('Replace your current data with this backup? Export your current data first if needed.')){if(busy)throw Error('Wait for sync to finish before importing.');const c=readCloud();if(c?.link){c.auto=false;c.generation=R.uid();storeCloud(c);conflict=null;status('Sync paused after import. Enable to merge.')}saveLocal(incoming);state=incoming;render();toast('Backup imported.')}}catch(err){toast(err.message||'Invalid backup file.')}finally{e.target.value=''}});
 document.addEventListener('keydown',e=>{if($('#modal').hidden)return;if(e.key==='Escape')closeDialog();if(e.key==='Tab'){const focus=$$('#dialog button:not(:disabled),#dialog input:not(:disabled),#dialog select,#dialog textarea').filter(x=>x.offsetParent!==null);if(!focus.length)return;let first=focus[0],last=focus[focus.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
-window.addEventListener('hashchange',hashPage);window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',updateTheme);window.addEventListener('storage',e=>{if(e.key===R.STORAGE&&$('#modal').hidden){state=R.load();render()}});window.addEventListener('focus',()=>{reminderCheck();if(selected>today()){selected=today();render()}});
+window.addEventListener('hashchange',hashPage);window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',updateTheme);window.addEventListener('storage',e=>{if(e.key===R.STORAGE&&$('#modal').hidden&&e.newValue&&JSON.stringify(state)===disk){try{state=R.validateState(JSON.parse(e.newValue));disk=e.newValue;render()}catch{status('Invalid data in another tab. Reload after exporting.')}}});window.addEventListener('focus',()=>{reminderCheck();if(selected>today()){selected=today();render()}});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
-persist();hashPage();reminderCheck();setInterval(reminderCheck,30000);
+if(/^#(?:access_token|error_description|error)=/.test(location.hash))history.replaceState(null,'',location.pathname+'#profile')
+if(!disk&&readCloud()?.link){const c=readCloud();c.generation=R.uid();storeCloud(c)}
+if(invalid)status('Storage unreadable. Sync disabled to protect saved data.')
+else persist()
+hashPage();reminderCheck();setInterval(reminderCheck,30000);
 
 })();

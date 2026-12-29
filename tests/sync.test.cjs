@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict'),R=require('../core.js'),S=require('../sync.js')
+const d='2026-12-28',s=R.makeState(d),next=R.shift(d,1)
+const id=s.activities[0].id,key=R.recordKey(id,d)
+R.log(s,s.activities[0],d,'05:30','morning')
+s.journals[d]={note:'journal',mood:3}
+s.profile.avatar='data:image/png;base64,AAA'
+s.activities[2].deleted=true
+const base=S.split(s)
+assert.deepEqual(S.join(base),s)
+assert.deepEqual(S.reconcile(s,null,{}).changes,base)
+assert.deepEqual(S.reconcile(R.makeState(next),null,base).changes,{})
+const local=structuredClone(s),cloud=structuredClone(s)
+local.journals[d].note='offline'
+cloud.profile.name='Other device'
+let plan=S.reconcile(local,base,S.split(cloud))
+assert.deepEqual(Object.keys(plan.changes),['j:'+d])
+assert.equal(plan.result.profile.name,'Other device')
+cloud.journals[d].note='online'
+plan=S.reconcile(local,base,S.split(cloud))
+assert.deepEqual(plan.conflicts,['j:'+d])
+assert.equal(S.reconcile(local,base,S.split(cloud),'device').result.journals[d].note,'offline')
+assert.equal(S.reconcile(local,base,S.split(cloud),'cloud').result.journals[d].note,'online')
+const empty=R.makeState(next)
+empty.activities=[]
+assert.deepEqual(S.reconcile(empty,base,base).changes,{})
+delete local.records[key]
+assert(!Object.hasOwn(S.reconcile(local,base,base).changes,'r:'+key))
+local.reminded['clear|'+key]=true
+assert.equal(S.reconcile(local,base,base).changes['r:'+key],null)
+assert(!Object.hasOwn(S.reconcile(local,null,base).changes,'r:'+key))
+assert(!S.reconcile(s,base,{...base,['r:'+key]:null}).result.records[key])
+console.log('PASS initial migration, independent edits, empty protection, conflicts and explicit clears')

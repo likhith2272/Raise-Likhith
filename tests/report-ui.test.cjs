@@ -12,7 +12,7 @@ const context={console,Date,Math,JSON,Number,String,Boolean,Array,Object,Map,Set
  URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,
  fetch:async()=>({ok:true,text:async()=>fs.readFileSync('reports.css','utf8')}),crypto:require('node:crypto').webcrypto
 };vm.createContext(context);
-for(const f of ['core.js','reports.js','report-ui.js','app.js'])vm.runInContext(fs.readFileSync(f,'utf8'),context,{filename:f});
+for(const f of ['core.js','sync.js','reports.js','report-ui.js','app.js'])vm.runInContext(fs.readFileSync(f,'utf8'),context,{filename:f});
 function click(action,fields={}){return events.click({target:{closest:()=>({dataset:{action,...fields},disabled:false,tagName:'BUTTON',type:'button'})}})}
 (async()=>{assert(elem('#main').innerHTML.includes('Monthly & yearly reports'));await click('open-report',{kind:'month',key:last});assert(elem('#main').innerHTML.includes('Monthly review'));assert(elem('#main').innerHTML.includes('Complete activity ledger'));assert(elem('#main').innerHTML.includes('Completed period'));assert(!elem('#main').innerHTML.includes('Private reflection'));
 events.change({target:{id:'includeReportNotes',checked:true}});assert(elem('#main').innerHTML.includes('Private reflection'));

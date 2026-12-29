@@ -10,7 +10,7 @@ A mobile-first, installable personal daily activity tracker. The application is 
 - Personal profile, photo, light/dark/system appearance.
 - JSON backup import/export and CSV export.
 - PWA manifest, install icons and service worker for offline operation after first online visit.
-- Optional Supabase account-based manual cloud backup and restore.
+- Optional Supabase account-based automatic sync and recovery versions.
 
 ## Deploy on Vercel (no coding needed)
 1. Extract this ZIP. The folder containing `index.html` and `vercel.json` is the project root.
@@ -27,20 +27,13 @@ Open the deployed HTTPS URL in Chrome. Tap the three-dot menu and use **Install 
 The first online load is required to cache assets. A PWA is not a native APK; web platform limitations apply.
 
 ## Local data, privacy and backup
-Data is saved in localStorage under `raise-likhith-data-v1`, on your device/browser for the exact website origin. It persists across normal restarts but can disappear if you clear site data, use private browsing, reset the device, or change the deployment address. It is not automatically shared across devices. There is no server login in local-only mode; other people with access to the same unlocked browser profile can see the data. Use Profile → Export backup regularly; import replaces local data after confirmation.
+Data is saved in localStorage under `raise-likhith-data-v1`, on your device/browser for the exact website origin. It persists across normal restarts but can disappear if you clear site data, use private browsing, reset the device, or change the deployment address. It stays local until you enable cloud sync. There is no server login in local-only mode; other people with access to the same unlocked browser profile can see the data. Use Profile → Export backup regularly; import replaces local data after confirmation.
 
 Do not upload your personal JSON backup or credentials to GitHub. The supplied project contains no personal tracking records or keys.
 
-## Optional cloud backup
-You do not need Supabase just to use the tracker. If you want to back up and restore across devices:
-1. Create a Supabase project and run the included `supabase.sql` in its SQL Editor. This creates a user-owned backups table with row-level access control.
-2. In raise Likhith, open Profile → Cloud settings.
-3. Enter the project HTTPS URL and its **public anon/publishable key**, never a secret or service-role key.
-4. Create an email/password account or sign in. If email confirmation is required, confirm it first.
-5. Use **Back up this device** to upload the current snapshot, or **Restore cloud backup** to replace this browser's data with the cloud snapshot.
-6. To move phones, sign into the same project/account and restore. Export a local backup before restoring or uploading, because the application uses explicit snapshot replacement, not automatic conflict merging.
+## Optional cloud sync
 
-Cloud calls connect only to the configured Supabase project, and data is transmitted only when you choose backup. Supabase free-tier limits and policies may change. This optional connection has been implemented but not live-tested against a real Supabase project.
+See the [Supabase Free setup and recovery guide](SUPABASE_SETUP.md). Export JSON on the original browser before linking your tracker.
 
 ## Reminders
 Reminders are configurable per activity and respect its selected weekdays. Grant browser notification permission under Profile. The app checks due reminders periodically while it is running; it displays a toast and attempts a service-worker notification. Browsers/mobile operating systems may suspend the app or disable timers, so reminders cannot be guaranteed when the app is closed or the phone is sleeping. For critical reminders, use an alarm app. Closed-app push needs additional server-side scheduling and push subscriptions; this version deliberately avoids that infrastructure.
@@ -61,6 +54,7 @@ Browser workflow verified: created a custom 45-minute activity, recorded complet
 ## Source files
 - index.html, style.css: user interface and responsive layout.
 - core.js: schedules, daily records, goals, snapshot history and validation.
+- sync.js: reconciliation and device checkpoints.
 - app.js: interactions, tracking UI, reminders, profile, backup/restore.
 - sw.js, manifest.webmanifest, assets/: app installation and offline shell. Bump the service worker cache version when deploying updates.
 - supabase.sql: optional secure cloud backup schema.

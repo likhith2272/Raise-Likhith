@@ -6,10 +6,10 @@ const read=f=>fs.readFileSync(f,'utf8')
 const uid='11111111-1111-1111-1111-111111111111'
 const day=R.dateKey(),url='https://example.supabase.co',config='raise-likhith-cloud-v1'
 const db=new PGlite(),writes=[]
-function device(s){
+function device(s,configured=true){
  const store=new Map(),events={},el=new Map(),win={}
  if(s)store.set(R.STORAGE,JSON.stringify(s))
- store.set(config,JSON.stringify({url,key:'sample',session:{user:{id:uid,email:'test@example.com'},access_token:'abc',expires_at:Date.now()/1000+1000,refresh_token:'abc'}}))
+ if(configured)store.set(config,JSON.stringify({url,key:'sample',session:{user:{id:uid,email:'test@example.com'},access_token:'abc',expires_at:Date.now()/1000+1000,refresh_token:'abc'}}))
  const elem=id=>{
   if(!el.has(id))el.set(id,{hidden:id==='#modal',innerHTML:'',classList:{add(){},remove(){}},focus(){},addEventListener(){},querySelector:()=>null})
   return el.get(id)
@@ -30,12 +30,26 @@ function device(s){
  vm.createContext(c)
  for(const f of ['core.js','sync.js','reports.js','report-ui.js','app.js'])vm.runInContext(read(f),c,{filename:f})
  const click=(action,opts={})=>events.click({target:{closest:()=>({dataset:{action,...opts}})}})
- return {c,click,elem,win,get:()=>JSON.parse(store.get(R.STORAGE)),config:()=>JSON.parse(store.get(config))}
+ return {c,click,elem,win,events,get:()=>JSON.parse(store.get(R.STORAGE)),config:()=>JSON.parse(store.get(config))}
 }
 ;(async()=>{
  await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);
  insert into auth.users values('${uid}');create function auth.uid() returns uuid language sql as $$select '${uid}'::uuid$$;`)
  await db.exec(read('supabase.sql'))
+ const phone=device(null,false)
+ await phone.click('cloud')
+ assert.match(phone.elem('#dialog').innerHTML,/id="cloudAuth"/)
+ phone.elem('#cloudEmail').value='test@example.com'
+ phone.elem('#cloudPassword').value='test-only'
+ phone.c.fetch=async(path,opt)=>{
+  assert.equal(path,'https://feosrjyntdrqqkzluwks.supabase.co/auth/v1/token?grant_type=password')
+  assert.match(opt.headers.apikey,/^sb_publishable_/)
+  return {ok:true,text:async()=>JSON.stringify({user:{id:uid,email:'test@example.com'},access_token:'mock'})}
+ }
+ await phone.events.submit({preventDefault(){},target:{id:'cloudAuth'},submitter:{value:'signin'}})
+ assert.equal(phone.config().session.user.id,uid)
+ assert.match(phone.elem('#dialog').innerHTML,/Enable automatic sync/)
+ console.log('PASS fresh browser sign-in without manual setup')
  const s=R.makeState(day)
  R.log(s,s.activities[0],day,'05:55')
  const a=device(s)

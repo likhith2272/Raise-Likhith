@@ -116,7 +116,18 @@ function reminderCheck(){const now=new Date(),d=R.dateKey(now);if(d!==lastDay&&$
 function download(name,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function exportBackup(){download('raise-likhith-backup-'+today()+'.json',JSON.stringify(state,null,2),'application/json');toast('Backup exported.')}
 function exportCsv(){const quote=v=>'"'+String(v??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"';const rows=[['Date','Activity','Type','Target','Value','Completed','Notes'],...Object.values(state.records).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>[r.date,r.config.name,r.config.type,R.targetLabel(r.config),r.value,R.completion(r.config,r).done?'Yes':'No',r.notes])];download('raise-likhith-records-'+today()+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv');toast('CSV exported.')}
-const cloudKey='raise-likhith-cloud-v1';function readCloud(){try{return JSON.parse(localStorage.getItem(cloudKey)||'null')}catch{return null}}
+const cloudKey='raise-likhith-cloud-v1'
+const defaultCloud=Object.freeze({
+ url:'https://feosrjyntdrqqkzluwks.supabase.co',
+ key:'sb_publishable_uWRwLfz7N2VhNadZXwmD6A_smiWMyTj'
+})
+function readCloud(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(cloudKey)||'null')
+  if(saved?.url&&saved.key)return saved
+ }catch{}
+ return {...defaultCloud}
+}
 function storeCloud(c){localStorage.setItem(cloudKey,JSON.stringify(c))}
 const S=globalThis.RaiseSync
 let timer,busy=false,queued=false,syncMessage='',versions=[],conflict=null
@@ -156,9 +167,9 @@ function cloudDialog(){
  const c=readCloud()||{},signed=c.session?.user
  let html='<div class="form"><p class="notice" data-sync-status role="status">'+esc(statusText())+'</p>'
  if(!signed){
-  html+='<p class="helper">Run supabase.sql in your own Free project. Use only the public publishable key.</p>'+
+  html+='<details><summary>Connection settings</summary>'+
    '<form class="form" id="cloudConfig"><div><label for="cloudUrl">Supabase project URL</label><input id="cloudUrl" type="url" required value="'+esc(c.url)+'"></div>'+
-   '<div><label for="cloudApiKey">Publishable key</label><input id="cloudApiKey" required value="'+esc(c.key)+'"></div><button class="secondary">Save connection</button></form>'
+   '<div><label for="cloudApiKey">Publishable key</label><input id="cloudApiKey" required value="'+esc(c.key)+'"></div><button class="secondary">Save connection</button></form></details>'
   if(c.url)html+='<form class="form" id="cloudAuth"><div><label for="cloudEmail">Email</label><input id="cloudEmail" type="email" autocomplete="email" required></div>'+
    '<div><label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password" minlength="8" required></div>'+
    '<div class="form-actions"><button class="secondary" name="mode" value="signup">Create account</button><button class="primary" name="mode" value="signin">Sign in</button></div></form>'

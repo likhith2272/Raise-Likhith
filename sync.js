@@ -69,14 +69,16 @@ function reconcile(local,base,remote,choice){
 }
 function checkpoint(owner,value){
  return new Promise((resolve,reject)=>{
+  const vault=globalThis.RaiseLock
+  const encoded=value&&vault?vault.pack(owner,value):value
   const open=indexedDB.open('raise-sync-v1',1)
   open.onupgradeneeded=()=>open.result.createObjectStore('baseline')
   open.onerror=()=>reject(open.error)
   open.onsuccess=()=>{
    const db=open.result,tx=db.transaction('baseline',value?'readwrite':'readonly')
    const store=tx.objectStore('baseline')
-   const req=value?store.put(value,owner):store.get(owner)
-   tx.oncomplete=()=>{db.close();resolve(req.result)}
+   const req=value?store.put(encoded,owner):store.get(owner)
+   tx.oncomplete=()=>{db.close();try{resolve(!value&&vault?vault.unpack(owner,req.result):req.result)}catch(e){reject(e)}}
    tx.onabort=()=>{db.close();reject(tx.error)}
   }
  })

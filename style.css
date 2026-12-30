@@ -45,3 +45,15 @@
 #rangeError{grid-column:1/-1;font-size:14px}
 #rangeError:empty{display:none}
 @media(max-width:580px){.insight-dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.insight-dates button{grid-column:1/-1}.insight-header .period-picker,.insight-header select{width:100%}}
+
+html.lock-cover body{visibility:hidden!important}
+#devicePanel{margin:auto;width:min(92vw,430px);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--ink);padding:24px;box-shadow:0 18px 70px #06181038}
+#devicePanel::backdrop{background:#0e2a24ed;backdrop-filter:blur(10px)}
+#devicePanel .lock-brand{display:flex;gap:10px;align-items:center;font-weight:bold;font-size:18px;margin-bottom:20px}
+#devicePanel .lock-brand img{border-radius:11px}
+#devicePanel h2{margin-bottom:16px}
+#devicePanel .form,#devicePanel form{min-width:0}
+#devicePanel label:not(.check){display:grid;gap:6px}
+#devicePanel .lock-code{overflow-wrap:anywhere;user-select:all;background:var(--surface2);padding:12px;border-radius:10px}
+#lockStatus{overflow-wrap:anywhere;font-size:14px}
+#lockStatus:empty{display:none}

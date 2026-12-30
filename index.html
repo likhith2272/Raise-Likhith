@@ -5,9 +5,10 @@
 <meta name="theme-color" content="#173d35"><meta name="description" content="raise Likhith — build better days, one small step at a time.">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="icon" href="./assets/icon-192.png">
-<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./reports.css"><title>raise Likhith — Your daily rhythm</title>
+<link rel="stylesheet" href="./style.css?lock=1"><link rel="stylesheet" href="./reports.css"><title>raise Likhith — Your daily rhythm</title>
 </head>
 <body>
+<dialog id="devicePanel" aria-labelledby="lockHeading"></dialog>
 <div class="app">
 <aside class="sidebar" id="sidebar">
 <a href="#today" class="brand" aria-label="raise Likhith home"><img src="./assets/icon-192.png" alt=""><span>raise<small>Likhith</small></span></a>
@@ -21,6 +22,6 @@
 <div id="modal" class="modal" hidden><div class="modal-backdrop" data-action="close"></div><section role="dialog" aria-modal="true" aria-labelledby="dialogTitle" class="dialog" id="dialog"></section></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
-<script src="./core.js"></script><script src="./sync.js"></script><script src="./reports.js"></script><script src="./report-ui.js"></script><script src="./app.js"></script>
+<script src="./core.js?lock=1"></script><script src="./sync.js?lock=1"></script><script src="./reports.js"></script><script src="./report-ui.js"></script><script src="./assets/cipher.js"></script><script src="./device-lock.js?lock=1"></script><script src="./app.js?lock=1"></script>
 </body>
 </html>

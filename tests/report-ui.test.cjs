@@ -37,7 +37,22 @@ store.set(R.STORAGE,JSON.stringify(state))
 console.log('PASS single legacy pair in rendered Insights and custom duplicate review')
 for(const f of ['core.js','sync.js','reports.js','report-ui.js','app.js'])vm.runInContext(fs.readFileSync(f,'utf8'),context,{filename:f});
 function click(action,fields={}){return events.click({target:{closest:()=>({dataset:{action,...fields},disabled:false,tagName:'BUTTON',type:'button'})}})}
-(async()=>{assert(elem('#main').innerHTML.includes('Monthly & yearly reports'));
+(async()=>{
+const renamed=R.makeState(R.shift(now,-1)),walk=renamed.activities[1]
+R.log(renamed,walk,R.shift(now,-1),2)
+R.log(renamed,walk,now,5)
+R.version(walk,{...R.current(walk,now),name:'Walking and exercise',target:8},now)
+context.location.hash='#today'
+elem('#dialog').querySelector=()=>null
+assert.match(runInsights(renamed),/<h3>Walking and exercise<[/]h3><small>5 [/] 3 km/)
+await click('log',{id:walk.id,date:now})
+assert.match(elem('#dialog').innerHTML,/Walking and exercise/)
+await click('log',{id:walk.id,date:R.shift(now,-1)})
+assert.match(elem('#dialog').innerHTML,/<h3>Walking<[/]h3>/)
+assert.equal(JSON.parse(store.get(R.STORAGE)).records[R.recordKey(walk.id,now)].config.name,'Walking')
+context.location.hash='#insights'
+runInsights(state)
+assert(elem('#main').innerHTML.includes('Monthly & yearly reports'));
 const selectPeriod=value=>events.change({target:{id:'reportPeriod',value}})
 selectPeriod('last-month')
 assert.match(elem('#main').innerHTML,/Wake up early<\/h3><small>1 \/ /)

@@ -5,7 +5,7 @@ A mobile-first, installable personal daily activity tracker. The application is 
 - Daily dashboard, completion ring, navigation by day, filters, progress bars, sample activities that can all be changed.
 - Create custom activities with icons, categories, repeat days, reminders, notes and target types (checkbox, numeric, duration, distance, actual time). Number and time goals support lower or upper boundaries.
 - Log actual wake-up time, step counts, water units, duration, distance, and other manual measurements. Use quick-add controls to update a running daily total.
-- Edit, pause, resume, reorder and archive activities. Historical records store a goal snapshot; edits do not rewrite old entries, including an entry already saved today.
+- Edit, pause, resume, reorder and archive activities. Goal edits update today's progress when the measurement type and unit stay the same. Earlier days retain their original goals.
 - Calendar history, activity-specific record history, 7/30/90-day completion statistics, perfect-day streaks, mood and journal.
 - Personal profile, photo, light/dark/system appearance.
 - JSON backup import/export and CSV export.

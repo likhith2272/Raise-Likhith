@@ -61,6 +61,11 @@ function reconcile(local,base,remote,choice){
   if(!equal(value,cloud))changes[k]=value
  }
  const result=R.linkStarters(structuredClone(join(merged,local.reminded)))
+ for(const id of R.refreshDailyGoals(result,R.dateKey())){
+  const k='r:'+id
+  if(equal(remote[k],result.records[id]))delete changes[k]
+  else changes[k]=result.records[id]
+ }
  for(const a of result.activities){
   const k='a:'+a.id
   if(a.mergedInto&&!equal(remote[k],a))changes[k]=a

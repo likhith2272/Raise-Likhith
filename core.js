@@ -70,6 +70,23 @@ function getItems(state,date,history=false){
   return due(c,date)?[{a,c:r?.config||c,r}]:[]
  })
 }
+// Keep logged amounts and timestamps intact, including for linked device copies.
+// Never reinterpret a saved amount in a different unit or measurement type.
+function refreshDailyGoals(state,date){
+ const changed=[]
+ for(const activity of visibleActivities(state)){
+  const goal=configAt(activity,date)
+  const record=getRecord(state,activity.id,date)
+  if(!goal||!record||goal.type==='check')continue
+  const prior=record.config
+  if(goal.type!==prior.type||goal.unit!==prior.unit)continue
+  const field=goal.type==='time'?'targetTime':'target'
+  if(goal[field]===prior[field]&&goal.direction===prior.direction)continue
+  record.config={...prior,[field]:goal[field],direction:goal.direction}
+  changed.push(recordKey(record.activityId,date))
+ }
+ return changed
+}
 function completion(c,r){if(!c||!r)return {done:false,pct:0,status:'Not started'};let done=false,pct=0;
  if(c.type==='check'){done=r.value===true;pct=done?100:0;}
  else if(c.type==='time'){let v=timeMinutes(r.value),t=timeMinutes(c.targetTime);if(v!==null&&t!==null){done=c.direction==='after'?v>=t:v<=t;pct=done?100:0;}}
@@ -98,5 +115,5 @@ function validateState(s){if(!s||s.version!==1||!s.profile||typeof s.profile.nam
 function trackerStorage(){return globalThis.RaiseLock?.storage||globalThis.localStorage}
 function load(){try{const raw=trackerStorage().getItem(STORAGE);return raw?linkStarters(validateState(JSON.parse(raw))):makeState()}catch{return makeState()}}
 function save(s){trackerStorage().setItem(STORAGE,JSON.stringify(s))}
-const api={linkCopies,activityName,linkStarters,visibleActivities,sources,sectionsFor,validSections,STORAGE,uid,dateKey,parseDate,shift,dayIndex,week,range,dateValid,timeMinutes,prettyTime,fmtNum,types,icons,categories,colors,baseConfig,newActivity,configAt,current,version,due,recordKey,getRecord,getItems,completion,summary,targetLabel,valueLabel,log,streak,makeState,validateConfig,validateState,load,save};if(typeof module!=='undefined')module.exports=api;else root.Raise=api;
+const api={refreshDailyGoals,linkCopies,activityName,linkStarters,visibleActivities,sources,sectionsFor,validSections,STORAGE,uid,dateKey,parseDate,shift,dayIndex,week,range,dateValid,timeMinutes,prettyTime,fmtNum,types,icons,categories,colors,baseConfig,newActivity,configAt,current,version,due,recordKey,getRecord,getItems,completion,summary,targetLabel,valueLabel,log,streak,makeState,validateConfig,validateState,load,save};if(typeof module!=='undefined')module.exports=api;else root.Raise=api;
 })(typeof globalThis!=='undefined'?globalThis:this)

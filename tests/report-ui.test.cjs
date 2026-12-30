@@ -40,13 +40,19 @@ function click(action,fields={}){return events.click({target:{closest:()=>({data
 (async()=>{
 const renamed=R.makeState(R.shift(now,-1)),walk=renamed.activities[1]
 R.log(renamed,walk,R.shift(now,-1),2)
-R.log(renamed,walk,now,5)
-R.version(walk,{...R.current(walk,now),name:'Walking and exercise',target:8},now)
+R.log(renamed,walk,now,3)
+R.version(walk,{...R.current(walk,now),name:'Walking and exercise',target:5},now)
 context.location.hash='#today'
 elem('#dialog').querySelector=()=>null
-assert.match(runInsights(renamed),/<h3>Walking and exercise<[/]h3><small>5 [/] 3 km/)
+assert.match(runInsights(renamed),/<h3>Walking and exercise<[/]h3><small>3 [/] 5 km/)
 await click('log',{id:walk.id,date:now})
 assert.match(elem('#dialog').innerHTML,/Walking and exercise/)
+assert.match(elem('#dialog').innerHTML,/5 km/)
+const snapshot=JSON.parse(store.get(R.STORAGE))
+assert.equal(R.summary(snapshot,now).done,0)
+assert.equal(R.getRecord(snapshot,walk.id,R.shift(now,-1)).config.target,3)
+assert.equal(R.getRecord(snapshot,walk.id,now).config.target,5)
+assert.equal(R.completion(R.current(walk,now),R.getRecord(snapshot,walk.id,now)).pct,60)
 await click('log',{id:walk.id,date:R.shift(now,-1)})
 assert.match(elem('#dialog').innerHTML,/<h3>Walking<[/]h3>/)
 assert.equal(JSON.parse(store.get(R.STORAGE)).records[R.recordKey(walk.id,now)].config.name,'Walking')

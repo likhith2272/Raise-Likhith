@@ -2,7 +2,7 @@
 'use strict';
 const R=Raise,$=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-let state=R.load(),lastDay=R.dateKey(),selected=R.dateKey(),month=selected.slice(0,7),filter='all',reportPeriod=7,activePage='today',dialogKind='',lastFocus=null,deferredInstall=null,toastTimer;
+let state=R.load(),lastDay=R.dateKey(),selected=R.dateKey(),month=selected.slice(0,7),filter='all',reportPeriod='7',activePage='today',dialogKind='',lastFocus=null,deferredInstall=null,toastTimer;
 const nav=[['today','⌂','Today'],['activities','☷','Activities'],['history','▦','History'],['insights','▥','Insights'],['profile','◉','Profile']];
 const dayNames=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],moods=['😞','😕','😐','🙂','😄'];
 const typeNames={check:'Checkbox',number:'Quantity / count',duration:'Duration',time:'Time of day',distance:'Distance'};
@@ -84,7 +84,55 @@ function reviewCopies(ids){
  }).join('')
  openDialog('Review duplicates','<div class="form"><p>Choose the activity whose settings to keep. Linking combines the histories and counts each day once. The latest entry wins on overlapping days. Cancel if these are different activities.</p>'+buttons+'<button class="secondary" data-action="close">Cancel</button></div>')
 }
-function renderInsights(){if(reportMode!=='overview')return renderCalendarReport();let days=R.range(today(),reportPeriod),tot=0,done=0,perfect=0;const by=new Map();for(const d of days){const s=R.summary(state,d);tot+=s.total;done+=s.done;if(s.total&&s.pct===100)perfect++;for(const {a,c,r} of R.getItems(state,d,true)){let x=by.get(a.id)||{a,c,done:0,total:0};x.total++;if(R.completion(c,r).done)x.done++;by.set(a.id,x)}}const pct=tot?Math.round(done/tot*100):0;let list=[...by.values()].sort((a,b)=>b.done/b.total-a.done/a.total);return top()+pageIntro('Your progress','See consistency grow over time.','<div class="period-picker"><select aria-label="Report period" id="reportPeriod"><option value="7" '+(reportPeriod===7?'selected':'')+'>Last 7 days</option><option value="30" '+(reportPeriod===30?'selected':'')+'>Last 30 days</option><option value="90" '+(reportPeriod===90?'selected':'')+'>Last 90 days</option></select></div>')+'<div class="metrics">'+metric('✓',pct+'%','Completion rate')+metric('✦',done,'Activities completed')+metric('🔥',perfect,'Perfect days')+'</div>'+reportLaunch()+'<div class="dashboard-grid"><section class="panel"><h2>Activity consistency</h2><p class="caption">Completed out of scheduled days</p>'+duplicateActions(list)+(list.length?list.map(x=>{let p=Math.round(x.done/x.total*100);return '<div class="report-row">'+itemIcon(x.c)+'<div><h3>'+esc(x.c.name)+'</h3><small>'+x.done+' / '+x.total+' days</small><div class="bar"><div style="width:'+p+'%"></div></div></div><span class="rate">'+p+'%</span></div>'}).join(''):'<div class="empty">Your tracking data will appear here.</div>')+'</section><div class="right-stack"><section class="panel"><h2>Recent rhythm</h2><p class="caption">Last seven days</p>'+chart(R.range(today(),7))+'</section><section class="panel"><h2>Current streak</h2><p style="font-size:35px;font-weight:700;letter-spacing:-1px;margin:10px 0">'+R.streak(state)+' days</p><p class="caption">Consecutive days with every scheduled habit completed.</p></section></div></div>'}
+const insightOptions=[['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days'],['month','This month'],['last-month','Last month'],['year','This year'],['last-year','Last year'],['all','All time'],['custom','Custom date range']]
+const rangeKey='raise-insights-period'
+let customRange
+try{
+ const saved=JSON.parse(localStorage.getItem(rangeKey))
+ if(saved&&insightOptions.some(([id])=>id===saved.choice)){
+  RR.insightRange(state,saved.choice,today(),saved.custom)
+  reportPeriod=saved.choice
+  customRange=saved.custom
+ }
+}catch{}
+function choosePeriod(choice,custom){
+ if(choice==='custom')customRange=custom||customRange||RR.insightRange(state,reportPeriod,today())
+ reportPeriod=choice
+ try{localStorage.setItem(rangeKey,JSON.stringify({choice,custom:customRange}))}catch{}
+ render()
+}
+function insightHeader(range){
+ const label=d=>fmtDate(d,{day:'numeric',month:'short',year:'numeric'})
+ const dates=range.start===range.end?label(range.start):label(range.start)+' &ndash; '+label(range.end)
+ const options=insightOptions.map(([id,name])=>'<option value="'+id+'" '+(id===reportPeriod?'selected':'')+'>'+name+'</option>').join('')
+ let html='<div class="insight-header">'+pageIntro('Your progress','See consistency grow over time.','<div class="period-picker"><select aria-label="Report period" id="reportPeriod">'+options+'</select></div>')+'</div>'
+ if(reportPeriod==='custom'){
+  html+='<form id="insightDates" class="insight-dates">'+['start','end'].map(k=>'<label>'+(k==='start'?'From':'To')+'<input type="date" required name="'+k+'" value="'+range[k]+'" max="'+today()+'"></label>').join('')+'<button class="primary">Apply</button><span role="alert" id="rangeError"></span></form>'
+ }
+ return html+'<p class="caption insight-span" aria-live="polite">'+dates+'</p>'
+}
+function renderInsights(){
+ if(reportMode!=='overview')return renderCalendarReport()
+ const range=RR.insightRange(state,reportPeriod,today(),customRange)
+ const first=RR.earliest(state)
+ let tot=0,done=0,perfect=0
+ const by=new Map()
+ for(let d=range.start<first?first:range.start;d<=range.end;d=R.shift(d,1)){
+  const items=R.getItems(state,d,true)
+  let completed=0
+  for(const {a,c,r} of items){
+   const x=by.get(a.id)||{a,c,done:0,total:0}
+   x.total++
+   if(R.completion(c,r).done){x.done++;completed++}
+   by.set(a.id,x)
+  }
+  tot+=items.length
+  done+=completed
+  if(items.length&&completed===items.length)perfect++
+ }
+ const pct=tot?Math.round(done/tot*100):0
+ const list=[...by.values()].sort((a,b)=>b.done/b.total-a.done/a.total)
+ return top()+insightHeader(range)+'<div class="metrics">'+metric('✓',pct+'%','Completion rate')+metric('✦',done,'Activities completed')+metric('🔥',perfect,'Perfect days')+'</div>'+reportLaunch()+'<div class="dashboard-grid"><section class="panel"><h2>Activity consistency</h2><p class="caption">Completed out of scheduled days</p>'+duplicateActions(list)+(list.length?list.map(x=>{let p=Math.round(x.done/x.total*100);return '<div class="report-row">'+itemIcon(x.c)+'<div><h3>'+esc(x.c.name)+'</h3><small>'+x.done+' / '+x.total+' days</small><div class="bar"><div style="width:'+p+'%"></div></div></div><span class="rate">'+p+'%</span></div>'}).join(''):'<div class="empty">Your tracking data will appear here.</div>')+'</section><div class="right-stack"><section class="panel"><h2>Recent rhythm</h2><p class="caption">Last seven days</p>'+chart(R.range(today(),7))+'</section><section class="panel"><h2>Current streak</h2><p style="font-size:35px;font-weight:700;letter-spacing:-1px;margin:10px 0">'+R.streak(state)+' days</p><p class="caption">Consecutive days with every scheduled habit completed.</p></section></div></div>'}
 function renderProfile(){const cloud=readCloud();return top()+pageIntro('Your profile','Make raise Likhith feel like your own space.')+'<div class="tab-page"><section class="panel"><div class="profile-top"><span class="avatar">'+avatar()+'</span><div><h2>'+esc(state.profile.name)+'</h2><p class="caption">'+esc(state.profile.bio||'Your personal daily tracker')+'</p></div></div><form id="profileForm" class="form" style="margin-top:18px"><div class="form-row"><div><label for="profileName">Display name</label><input id="profileName" maxlength="60" required value="'+esc(state.profile.name)+'"></div><div><label for="profileTheme">Appearance</label><select id="profileTheme">'+['system','light','dark'].map(t=>'<option value="'+t+'" '+(state.profile.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select></div></div><div><label for="profileBio">Personal motto (optional)</label><input id="profileBio" maxlength="120" value="'+esc(state.profile.bio)+'" placeholder="What keeps you going?"></div><div><label for="profilePhoto">Profile photo (optional)</label><input id="profilePhoto" type="file" accept="image/png,image/jpeg,image/webp"><p class="helper">JPEG, PNG or WebP. Photos are resized and saved automatically on this device.</p></div><div class="form-actions">'+'<button type="button" class="secondary" data-action="remove-avatar" '+(state.profile.avatar?'':'hidden')+'>Remove photo</button>'+'<button class="primary" type="submit">Save profile</button></div></form></section><div class="profile-grid"><section class="panel"><h2>Data & backup</h2><p class="caption">Your data stays on this browser by default. Export regularly to protect it.</p><div class="button-stack"><button class="secondary" data-action="export">Export backup</button><button class="secondary" data-action="import">Import backup</button><button class="secondary" data-action="csv">Export CSV</button></div></section><section class="panel"><h2>Automatic cloud backup</h2><p data-sync-status role="status" class="caption">'+esc(statusText())+'</p><p class="caption">'+(cloud?.url?'Configured: '+esc(cloud.session?.user?.email||'not signed in'):'Connect your own Supabase project to back up and restore data across devices.')+'</p><div class="button-stack"><button class="secondary" data-action="cloud">Cloud settings</button></div></section><section class="panel"><h2>Install raise Likhith</h2><p class="caption">Add to your phone’s home screen for a full-screen, offline-capable experience.</p><div class="button-stack"><button class="primary" data-action="install">Install app</button></div></section><section class="panel"><h2>Reminders</h2><p class="caption">Monthly reviews are scheduled for 8 PM local time on the last day of each month. December 31 also includes a yearly review. Missed alerts appear when you return. Browser reminders work while raise Likhith is running. Closed-app delivery is not guaranteed.</p><div class="button-stack"><button class="secondary" data-action="notify-permission">Enable notifications</button><button class="secondary" data-action="reminders">View reminders</button></div></section></div></div>'}
 function render(){updateTheme();$('#nav').innerHTML=navHtml();$('#mobileNav').innerHTML=navHtml();$('#sideName').textContent=state.profile.name;$('#sideAvatar').innerHTML=avatar();$('#main').innerHTML=({today:renderToday,activities:renderActivities,history:renderHistory,insights:renderInsights,profile:renderProfile}[activePage])()}
 function openDialog(title,body,kind=''){lastFocus=document.activeElement;dialogKind=kind;$('#dialog').innerHTML='<div class="dialog-header"><h2 id="dialogTitle">'+esc(title)+'</h2><button class="close-btn" data-action="close" aria-label="Close">×</button></div>'+body;$('#modal').hidden=false;document.body.style.overflow='hidden';$('#dialog').querySelector('input,textarea,select,button')?.focus()}
@@ -433,8 +481,15 @@ async function uploadPhoto(input){
   if(request===photoRequest)toast('Could not read this photo. Try another JPEG, PNG or WebP.')
  }finally{if(url)URL.revokeObjectURL(url)}
 }
-document.addEventListener('change',e=>{if(e.target.id==='profilePhoto')return uploadPhoto(e.target);if(e.target.id==='activityReminder'){readDraft();renderEditor()}else if(e.target.id==='reportPeriod'){reportPeriod=Number(e.target.value);render()}else if(e.target.id==='calendarReportKey'){reportKey=e.target.value;render()}else if(e.target.id==='includeReportNotes'){reportNotes=e.target.checked;render()}});
+document.addEventListener('change',e=>{if(e.target.id==='profilePhoto')return uploadPhoto(e.target);if(e.target.id==='activityReminder'){readDraft();renderEditor()}else if(e.target.id==='reportPeriod'){choosePeriod(e.target.value);$('#reportPeriod')?.focus()}else if(e.target.id==='calendarReportKey'){reportKey=e.target.value;render()}else if(e.target.id==='includeReportNotes'){reportNotes=e.target.checked;render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;switch(f.id){
+case 'insightDates':{
+ const dates={start:f.elements.start.value,end:f.elements.end.value}
+ try{RR.insightRange(state,'custom',today(),dates)}
+ catch(err){$('#rangeError').textContent=err.message;break}
+ choosePeriod('custom',dates)
+ break
+}
 case 'activityForm':readDraft();draft.sections=draft.sections.map(n=>n.trim()).filter(Boolean);
 if(!R.validSections(draft.sections)){
  $('#formError').textContent='Use unique subsection names of up to 80 characters each.'

@@ -37,7 +37,19 @@ store.set(R.STORAGE,JSON.stringify(state))
 console.log('PASS single legacy pair in rendered Insights and custom duplicate review')
 for(const f of ['core.js','sync.js','reports.js','report-ui.js','app.js'])vm.runInContext(fs.readFileSync(f,'utf8'),context,{filename:f});
 function click(action,fields={}){return events.click({target:{closest:()=>({dataset:{action,...fields},disabled:false,tagName:'BUTTON',type:'button'})}})}
-(async()=>{assert(elem('#main').innerHTML.includes('Monthly & yearly reports'));await click('open-report',{kind:'month',key:last});assert(elem('#main').innerHTML.includes('Monthly review'));assert(elem('#main').innerHTML.includes('Complete activity ledger'));assert(elem('#main').innerHTML.includes('Completed period'));assert(!elem('#main').innerHTML.includes('Private reflection'));
+(async()=>{assert(elem('#main').innerHTML.includes('Monthly & yearly reports'));
+const selectPeriod=value=>events.change({target:{id:'reportPeriod',value}})
+selectPeriod('last-month')
+assert.match(elem('#main').innerHTML,/Wake up early<\/h3><small>1 \/ /)
+selectPeriod('month')
+assert.match(elem('#main').innerHTML,/Wake up early<\/h3><small>0 \/ /)
+selectPeriod('custom')
+assert(elem('#main').innerHTML.includes('id="insightDates"'))
+await events.submit({preventDefault(){},target:{id:'insightDates',elements:{start:{value:start},end:{value:start}}}})
+assert(elem('#main').innerHTML.includes('1 / 1 days'))
+assert(elem('#main').innerHTML.includes('20%'))
+selectPeriod('7')
+await click('open-report',{kind:'month',key:last});assert(elem('#main').innerHTML.includes('Monthly review'));assert(elem('#main').innerHTML.includes('Complete activity ledger'));assert(elem('#main').innerHTML.includes('Completed period'));assert(!elem('#main').innerHTML.includes('Private reflection'));
 events.change({target:{id:'includeReportNotes',checked:true}});assert(elem('#main').innerHTML.includes('Private reflection'));
 await click('report-html');assert.equal(downloaded,'Raise-Likhith-month-'+last+'.html');
 await click('report-csv');assert.equal(downloaded,'Raise-Likhith-month-'+last+'.csv');

@@ -73,6 +73,20 @@ function reviewAlerts(date,hour,created){
   return {kind,key:ending?current:latestClosed(kind,date),ending}
  }).filter(x=>x.key>=created.slice(0,x.key.length))
 }
-const api={reviewAlerts,period,previous,latestClosed,earliest,summarize,ratio};
+function insightRange(state,choice,asOf=R.dateKey(),custom){
+ if(['7','30','90'].includes(choice))return {start:R.shift(asOf,1-Number(choice)),end:asOf}
+ if(choice==='all')return {start:earliest(state),end:asOf}
+ if(choice==='custom'){
+  if(!custom||!R.dateValid(custom.start)||!R.dateValid(custom.end)||custom.start>custom.end||custom.end>asOf)
+   throw Error('Choose a start date on or before the end date, with both dates no later than today.')
+  return {start:custom.start,end:custom.end}
+ }
+ if(!['month','last-month','year','last-year'].includes(choice))throw Error('Unknown range.')
+ const kind=choice.endsWith('month')?'month':'year'
+ const key=choice.startsWith('last-')?latestClosed(kind,asOf):asOf.slice(0,kind==='month'?7:4)
+ const p=period(kind,key,asOf)
+ return {start:p.start,end:p.through}
+}
+const api={insightRange,reviewAlerts,period,previous,latestClosed,earliest,summarize,ratio};
 if(typeof module!=='undefined')module.exports=api;else root.RaiseReports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

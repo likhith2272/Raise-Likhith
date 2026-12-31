@@ -72,3 +72,5 @@ html.lock-cover body{visibility:hidden!important}
 .elapsed .countdown-value{background:var(--surface2);color:var(--muted)}
 #countdownForm .form-actions{flex-wrap:wrap}
 @media(max-width:540px){.countdown-card{padding:12px;gap:10px}.countdown-value{font-size:16px;padding:10px}.countdown-info{font-size:15px}.countdown-panel .section-bar h2{font-size:19px}}
+
+[data-sync-status]{white-space:pre-line;line-height:1.6}

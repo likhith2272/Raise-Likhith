@@ -98,6 +98,9 @@ function device(s,configured=true){
  const old=await db.query('select payload from public.raise_backups')
  assert.deepEqual(old.rows[0].payload,s)
  console.log('PASS old snapshot merged, original preserved')
+ fresh.c.location.hash='#today'
+ fresh.win.hashchange()
+ await fresh.click('cloud')
  const countdown=legacy.elem('#countdownDays')
  countdown.value='100'
  legacy.elem('#countdownMode').value='days'
@@ -105,7 +108,17 @@ function device(s,configured=true){
  legacy.elem('#countdownName').value='Interview preparation'
  await legacy.events.submit({preventDefault(){},target:{id:'countdownForm',dataset:{}}})
  await legacy.click('sync-now')
+ fresh.events.visibilitychange()
+ await fresh.c.timer()
+ assert.match(fresh.elem('#main').innerHTML,/Interview preparation/)
+ assert.equal(fresh.config().cloudCount,1)
+ assert.equal(legacy.config().cloudCount,1)
+ const saved=fresh.config().saved,checked=fresh.config().checked
+ await new Promise(resolve=>setTimeout(resolve,10))
  await fresh.click('sync-now')
+ assert.equal(fresh.config().saved,saved)
+ assert.notEqual(fresh.config().checked,checked)
+ console.log('PASS foreground countdown refresh with dialog open and distinct check time')
  assert.deepEqual(fresh.get().countdowns,legacy.get().countdowns)
  const [id]=Object.keys(fresh.get().countdowns)
  assert.equal(fresh.get().countdowns[id].target,R.shift(day,100))
@@ -114,6 +127,23 @@ function device(s,configured=true){
  await fresh.click('sync-now');await legacy.click('sync-now')
  assert.equal(legacy.get().countdowns[id].deleted,true)
  console.log('PASS countdown upload and deletion across devices')
+ const fetch=legacy.c.fetch
+ legacy.c.fetch=async(...args)=>{
+  const result=await fetch(...args)
+  const body=JSON.parse(await result.text())
+  delete body.countdowns
+  return {...result,text:async()=>JSON.stringify(body)}
+ }
+ await legacy.events.submit({preventDefault(){},target:{id:'countdownForm',dataset:{}}})
+ const count=writes.length
+ await legacy.click('sync-now')
+ assert.equal(writes.length,count)
+ assert.equal(legacy.config().countdownSupport,false)
+ legacy.c.fetch=fetch
+ await legacy.click('sync-now')
+ assert.equal(writes.length,count+1)
+ assert.equal(legacy.config().cloudCount,1)
+ console.log('PASS countdown stays local until upgraded SQL is available')
  await db.close()
  console.log('PASS app to PostgreSQL migration, second device, offline replay, conflict review, clear')
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -282,13 +282,44 @@ const enabled=c=>!!(c?.session?.user&&c.link===owner(c)&&c.auto)
 const formatStamp=t=>t?new Date(t).toLocaleString():'Not yet backed up'
 function statusText(){
  const c=readCloud()
- return (syncMessage||(enabled(c)?'Automatic sync enabled':'Automatic sync off'))+' · Last cloud backup: '+formatStamp(c?.saved)
+ if(!c.session?.user)return 'Sign in to sync this device.'
+ if(!enabled(c))return 'Automatic sync off on this device.'
+ const local=Object.values(state.countdowns||{}).filter(item=>!item.deleted).length
+ const lines=[syncMessage||'Automatic sync enabled']
+ if(c.checked)lines.push('Last successful check: '+formatStamp(c.checked))
+ lines.push('Last cloud backup: '+formatStamp(c.saved))
+ if(c.countdownSupport===false)lines.push('Countdown sync unavailable. Run the updated supabase.sql in your project.')
+ else if(Number.isInteger(c.cloudCount))lines.push('Countdowns: '+local+' on this device, '+c.cloudCount+' in cloud at last check.')
+ return lines.join('\n')
+}
+// The modal is outside main. Refresh the underlying dashboard even when
+// a modal is open, while keeping a partially typed journal entry intact.
+function refreshSyncedView(){
+ if(activePage!=='today'){
+  if(!document.activeElement?.matches?.('input,textarea,select'))render()
+  return
+ }
+ const field=$('#journalText')
+ const draft=field&&field.value!==field.defaultValue?field.value:null
+ const focused=field&&document.activeElement===field
+ const caret=focused?[field.selectionStart,field.selectionEnd]:null
+ render()
+ const next=$('#journalText')
+ if(next&&draft!==null)next.value=draft
+ if(next&&focused){next.focus({preventScroll:true});next.setSelectionRange(...caret)}
+}
+function latestTabState(){
+ const latest=localStorage.getItem(R.STORAGE)
+ if(!latest||latest===disk||invalid||JSON.stringify(state)!==disk)return
+ state=R.linkStarters(R.validateState(JSON.parse(latest)))
+ disk=latest
+ refreshSyncedView()
 }
 function status(msg){
  syncMessage=msg
  for(const el of $$('[data-sync-status]'))el.textContent=statusText()
 }
-function schedule(delay=1100){
+function schedule(delay=350){
  if(!enabled(readCloud())||conflict)return
  clearTimeout(timer)
  if(navigator.onLine===false){status('Offline · changes saved on this device');return}
@@ -342,20 +373,24 @@ function stillLinked(c){
  const live=readCloud()
  return enabled(live)&&live.link===c.link&&live.generation===c.generation
 }
-async function syncOnce(choice){
+async function syncOnce(choice,manual){
  const c=readCloud()
  if(!enabled(c))return
  if(!S)throw Error('Refresh to load the new version.')
  if(navigator.onLine===false){status('Offline · waiting to sync');return}
+ latestTabState()
  if(invalid||disk!==localStorage.getItem(R.STORAGE)||JSON.stringify(state)!==disk)throw Error('Local data changed or could not be saved. Export JSON before reloading.')
  const start=disk
  const id=c.link+'|'+c.generation
  const prior=await S.checkpoint(id)
- const reply=await rpc(c,{since_rev:prior?.rev||0})
+ // Manual sync re-reads the server snapshot to repair stale device checkpoints.
+ // Preserve the baseline for conflict detection. Uploads remain incremental.
+ const full=manual||!prior||c.countdownSupport===undefined
+ const reply=await rpc(c,{since_rev:full?0:prior.rev})
  if(!stillLinked(c))return
  if(start!==disk){queued=true;return}
  if(prior&&reply.rev<prior.rev)throw Error('Cloud history changed. Sync stopped.')
- const remote={...prior?.items,...reply.items}
+ const remote=full?{...reply.items}:{...prior.items,...reply.items}
  if(!Number.isSafeInteger(reply.rev)||reply.rev<0||reply.rev&&!reply.items)throw Error('Unexpected cloud response.')
  if(!reply.rev&&reply.legacy)Object.assign(remote,S.split(R.validateState(reply.legacy)))
  const plan=S.reconcile(state,prior?.items,remote,choice)
@@ -394,7 +429,7 @@ async function syncOnce(choice){
   // A later local edit must be compared to the version actually submitted.
   if(writing){
    const current=S.reconcile(state,S.split(JSON.parse(start)),desired)
-   if(!current.conflicts.length){saveLocal(current.result);state=current.result;await S.checkpoint(id,{rev:ack.rev,items:confirmed})}
+   if(!current.conflicts.length){saveLocal(current.result);state=current.result;refreshSyncedView();await S.checkpoint(id,{rev:ack.rev,items:confirmed})}
   }
   queued=true;return
  }
@@ -402,25 +437,28 @@ async function syncOnce(choice){
  if(!S.equal(state,plan.result)||JSON.stringify(state)!==disk){
   saveLocal(plan.result)
   state=plan.result
-  if($('#modal').hidden&&!document.activeElement?.matches?.('input,textarea,select'))render()
-  else status('Cloud updates saved · reopen the page to refresh')
+  refreshSyncedView()
  }
- if(!prior||prior.rev!==ack.rev)await S.checkpoint(id,{rev:ack.rev,items:confirmed})
+ if(full||prior.rev!==ack.rev)await S.checkpoint(id,{rev:ack.rev,items:confirmed})
  if(!stillLinked(c))return
  const live=readCloud()
  live.saved=ack.saved
+ live.checked=new Date().toISOString()
+ live.countdownSupport=reply.countdowns===true
+ live.cloudCount=Object.entries(confirmed).filter(([id,v])=>id.startsWith('d:')&&v&&!v.deleted).length
  storeCloud(live)
- status(pendingCountdowns?'Countdowns saved locally. Run updated supabase.sql to sync them.':'Synced')
+ status(pendingCountdowns?'Countdowns saved locally only.':reply.countdowns?'Synced':'Activity sync complete.')
  if(dialogKind==='cloud'&&choice)cloudDialog()
 }
-async function syncNow(choice){
+async function syncNow(choice,manual=false){
  if(busy){queued=true;return}
  if(!enabled(readCloud())||(!choice&&conflict))return
+ clearTimeout(timer)
  busy=true
  status('Syncing…')
  try{
-  if(navigator.locks)await navigator.locks.request('raise-cloud-sync',()=>syncOnce(choice))
-  else await syncOnce(choice)
+  if(navigator.locks)await navigator.locks.request('raise-cloud-sync',()=>syncOnce(choice,manual))
+  else await syncOnce(choice,manual)
  }catch(e){status('Sync pending · '+e.message)}
  finally{busy=false;if(queued){queued=false;schedule()}}
 }
@@ -437,7 +475,7 @@ async function cloudAction(action,version){
    c.link=owner(c);c.generation=c.generation||R.uid();c.auto=true
    storeCloud(c);cloudDialog();await syncNow();return
   }
-  if(action==='sync-now'){conflict=null;await syncNow();return}
+  if(action==='sync-now'){conflict=null;await syncNow(undefined,true);return}
   if(action==='sync-pair'&&conflict){
    downloadState(state,'device');downloadState(conflict.cloud,'cloud');return
   }
@@ -473,8 +511,9 @@ async function cloudAction(action,version){
 }
 window.addEventListener('online',()=>schedule(0))
 window.addEventListener('offline',()=>{if(enabled(readCloud()))status('Offline · waiting to sync')})
-window.addEventListener('focus',()=>{if(!conflict)schedule(600)})
-setInterval(()=>{if(!document.hidden&&!conflict&&enabled(readCloud()))syncNow()},120000)
+window.addEventListener('focus',()=>schedule(0))
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule(0)})
+setInterval(()=>{if(!document.hidden&&!busy&&!conflict&&enabled(readCloud()))syncNow()},30000)
 
 async function cloudReq(c,path,opts={},token=null){const res=await fetch(c.url+path,{signal:globalThis.AbortSignal?.timeout?.(30000),...opts,headers:{'apikey':c.key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const txt=await res.text();let j;try{j=txt?JSON.parse(txt):null}catch{j=txt}if(!res.ok)throw Error(j?.message||j?.msg||j?.error_description||'Cloud request failed ('+res.status+')');return j}
 async function session(c){if(!c.session?.refresh_token)throw Error('Sign in first.');if(!c.session.expires_at||Date.now()/1000>c.session.expires_at-60){const s=await cloudReq(c,'/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:c.session.refresh_token})});if(readCloud()?.session?.refresh_token!==c.session.refresh_token)throw Error('Session changed. Retry.');c.session=s;storeCloud({...readCloud(),session:s})}return c.session}
@@ -610,7 +649,13 @@ case 'cloudAuth':{try{const c=readCloud(),email=$('#cloudEmail').value.trim(),pa
 }});
 $('#importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>20*1024*1024)throw Error('Backup file is too large.');const incoming=R.linkStarters(R.validateState(JSON.parse(await file.text())));if(confirm('Replace your current data with this backup? Export your current data first if needed.')){if(busy)throw Error('Wait for sync to finish before importing.');const c=readCloud();if(c?.link){c.auto=false;c.generation=R.uid();storeCloud(c);conflict=null;status('Sync paused after import. Enable to merge.')}saveLocal(incoming);state=incoming;render();toast('Backup imported.')}}catch(err){toast(err.message||'Invalid backup file.')}finally{e.target.value=''}});
 document.addEventListener('keydown',e=>{if($('#modal').hidden)return;if(e.key==='Escape')closeDialog();if(e.key==='Tab'){const focus=$$('#dialog button:not(:disabled),#dialog input:not(:disabled),#dialog select,#dialog textarea').filter(x=>x.offsetParent!==null);if(!focus.length)return;let first=focus[0],last=focus[focus.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
-window.addEventListener('hashchange',hashPage);window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',updateTheme);window.addEventListener('storage',e=>{if(e.key===R.STORAGE&&$('#modal').hidden&&e.newValue&&JSON.stringify(state)===disk){try{const updated=deviceLock?deviceLock.read(e.key,e.newValue):e.newValue;state=R.linkStarters(R.validateState(JSON.parse(updated)));disk=updated;render()}catch{status('Invalid data in another tab. Reload after exporting.')}}});window.addEventListener('focus',()=>{reminderCheck();if(selected>today()){selected=today();render()}});
+window.addEventListener('hashchange',hashPage);window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',updateTheme);window.addEventListener('storage',e=>{
+ try{
+  if(e.key===R.STORAGE&&e.newValue)latestTabState()
+  if(e.key===cloudKey&&!busy&&!conflict)status('')
+ }catch{status('Another tab changed your tracker. Export a backup before reloading.')}
+})
+window.addEventListener('focus',()=>{reminderCheck();if(selected>today()){selected=today();render()}});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 if(/^#(?:access_token|error_description|error)=/.test(location.hash))history.replaceState(null,'',location.pathname+'#profile')
 if(!disk&&readCloud()?.link){const c=readCloud();c.generation=R.uid();storeCloud(c)}

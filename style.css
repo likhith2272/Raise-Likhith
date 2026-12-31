@@ -65,7 +65,7 @@ html.lock-cover body{visibility:hidden!important}
 .countdown-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
 .countdown-card{width:100%;display:flex;align-items:center;text-align:left;gap:16px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink)}
 .countdown-card.urgent{--signal:#ff6971;--signal-ink:#440811}
-.countdown-card.approaching{--signal:#ffbd36;--signal-ink:#462900}
+.countdown-card.approaching{--signal:#ff9938;--signal-ink:#421e04}
 .countdown-card.on-track{--signal:#48df91;--signal-ink:#063c27}
 .countdown-card:not(.elapsed){
  border-color:color-mix(in srgb,var(--signal) 62%,var(--line));

@@ -79,7 +79,7 @@ function renderCountdowns(){
   const title=(left>0?'for ':'')+esc(item.name)
   const unit=Math.abs(left)===1?'day':'days'
   const label=left===0?'Today':Math.abs(left)+' '+unit+(left>0?' left':' ago')
-  const urgency=left<0?'elapsed':left<30?'urgent':left<=60?'approaching':'on-track'
+  const urgency=left<0?'elapsed':left<15?'urgent':left<=30?'approaching':'on-track'
   return '<button class="countdown-card '+urgency+'" data-action="countdown-edit" data-id="'+esc(id)+'">'+
    '<span class="countdown-value">'+label+'</span> <span class="countdown-info"><strong>'+title+'</strong><small>'+countdownDate(item.target)+'</small></span><span class="countdown-edit">Edit</span></button>'
  }).join('')

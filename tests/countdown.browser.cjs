@@ -48,6 +48,22 @@ server.listen(0,'127.0.0.1',async()=>{
   await page.waitForSelector('.countdown-card')
   assert.equal(await page.locator('.countdown-card').count(),1)
   assert.match(await page.innerText('.countdown-card'),/90 days left\s+for Interview preparation/)
+  await page.evaluate(()=>{
+   const data=Raise.load()
+   data.countdowns=Object.fromEntries([-1,0,29,30,60,61].map(n=>['goal'+n,{name:'Goal '+n,target:Raise.shift(Raise.dateKey(),n)}]))
+   Raise.save(data)
+  })
+  await page.reload()
+  await page.waitForSelector('.countdown-card.elapsed')
+  for(const theme of ['light','dark']){
+   await page.evaluate(t=>document.documentElement.dataset.theme=t,theme)
+   const colors=await page.locator('.countdown-value').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).backgroundColor))
+   const red='rgb(255, 105, 113)',amber='rgb(255, 189, 54)',green='rgb(72, 223, 145)'
+   assert.deepEqual(colors.slice(0,5),[red,red,amber,amber,green])
+   assert(![red,amber,green].includes(colors[5]))
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  }
+  console.log('PASS countdown boundaries in light and dark themes')
   console.log('PASS mobile countdown creation, date, edit, sort, persistence, deletion')
  }catch(e){console.error(e);process.exitCode=1}
  finally{await browser?.close();server.close()}

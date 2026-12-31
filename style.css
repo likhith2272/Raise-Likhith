@@ -64,8 +64,17 @@ html.lock-cover body{visibility:hidden!important}
 .countdown-panel .section-bar{margin-bottom:6px}
 .countdown-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
 .countdown-card{width:100%;display:flex;align-items:center;text-align:left;gap:16px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink)}
-.countdown-card:hover{border-color:var(--accent)}
-.countdown-value{padding:11px 13px;background:var(--accent-light);color:var(--accent);border-radius:12px;font-size:18px;font-weight:700;line-height:1.25;max-width:43%;text-align:center;font-variant-numeric:tabular-nums}
+.countdown-card.urgent{--signal:#ff6971;--signal-ink:#440811}
+.countdown-card.approaching{--signal:#ffbd36;--signal-ink:#462900}
+.countdown-card.on-track{--signal:#48df91;--signal-ink:#063c27}
+.countdown-card:not(.elapsed){
+ border-color:color-mix(in srgb,var(--signal) 62%,var(--line));
+ background:linear-gradient(105deg,color-mix(in srgb,var(--signal) 15%,var(--surface)),var(--surface) 87%);
+ box-shadow:inset 4px 0 var(--signal)
+}
+.countdown-card:not(.elapsed):is(:hover,:focus-visible){border-color:var(--signal)}
+.countdown-card:not(.elapsed) .countdown-edit{color:var(--ink)}
+.countdown-value{padding:11px 13px;background:var(--signal);color:var(--signal-ink);border-radius:12px;font-size:18px;font-weight:700;line-height:1.25;max-width:43%;text-align:center;font-variant-numeric:tabular-nums}
 .countdown-info{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px}
 .countdown-info small{display:block;margin-top:4px;color:var(--muted)}
 .countdown-edit{font-size:13px;font-weight:700;color:var(--accent)}

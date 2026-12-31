@@ -54,7 +54,7 @@ begin
    raise exception 'Missing initial profile';
   end if;
   if exists(select 1 from jsonb_each(changes) e where
-    e.key !~ '^(created|order|p:(name|avatar|bio|theme)|a:[A-Za-z0-9_-]{1,100}|r:[A-Za-z0-9_-]{1,100}[|][0-9]{4}-[0-9]{2}-[0-9]{2}|j:[0-9]{4}-[0-9]{2}-[0-9]{2})$'
+    e.key !~ '^(created|order|p:(name|avatar|bio|theme)|[ad]:[A-Za-z0-9_-]{1,100}|r:[A-Za-z0-9_-]{1,100}[|][0-9]{4}-[0-9]{2}-[0-9]{2}|j:[0-9]{4}-[0-9]{2}-[0-9]{2})$'
     or (e.value='null'::jsonb and left(e.key,2) not in ('r:','j:'))) then
    raise exception 'Invalid item key or deletion';
   end if;
@@ -77,7 +77,7 @@ begin
   return jsonb_build_object('rev',head,'saved',stamp);
  end if;
  if restore_rev=-1 or head=0 then
-  return jsonb_build_object('rev',0,'legacy',(select payload from public.raise_backups where user_id=owner_id));
+  return jsonb_build_object('countdowns',true,'rev',0,'legacy',(select payload from public.raise_backups where user_id=owner_id));
  end if;
  if since_rev>head then raise exception 'Cloud revision moved backwards'; end if;
  select coalesce(jsonb_object_agg(item_key,payload),'{}'::jsonb) into patch
@@ -89,7 +89,7 @@ begin
    patch:=patch || past.undo;
   end loop;
  end if;
- return jsonb_build_object('rev',head,'saved',stamp,'items',patch,
+ return jsonb_build_object('countdowns',true,'rev',head,'saved',stamp,'items',patch,
   'versions',(select jsonb_agg(jsonb_build_object('rev',revision,'saved',saved_at) order by revision desc)
    from public.raise_history where user_id=owner_id));
 end $$;

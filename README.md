@@ -85,3 +85,9 @@ On the deployed HTTPS site, sign in under Profile > Cloud settings. Save a JSON 
 - Lock now and auto-lock reload the app. Save open forms first. Sync and browser reminders pause while locked. Never disables automatic timeouts only. New page loads still lock. Disable the lock in Lock settings to restore ordinary browser storage.
 - The tracker, cloud session and IndexedDB sync checkpoints are encrypted locally using XChaCha20-Poly1305 from @noble/ciphers 2.1.1. A random key is wrapped independently for password (PBKDF2-SHA256, 600000 iterations), recovery code and, if enabled, device verification. Account email, project address, lock options and non-sensitive UI preferences remain readable. Use a strong password. This protects records at rest, not an unlocked browser, compromised device, malicious scripts, downloaded exports or Supabase itself. Normal local storage limits apply, including encryption overhead.
 - Browser test: install playwright-core outside the site, set NODE_PATH to its node_modules and run `node tests/device-lock.browser.cjs` with Chrome installed. The test uses a virtual authenticator, isolated browser contexts and simulated Supabase Auth.
+
+## Countdowns
+
+On Today, select **Add countdown** below the progress card. Give it a name and choose days from today or a calendar date. The number changes at local midnight. Tap a countdown to edit or delete it. Past dates stay visible until removed. Countdowns do not affect daily goals, streaks or reports.
+
+Existing Supabase users should run the updated supabase.sql once in the same project's SQL Editor to enable countdown sync. Until then, countdowns stay on this device and in JSON backups. Other tracker changes can still sync.

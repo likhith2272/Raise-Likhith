@@ -7,6 +7,7 @@ function split(s){
  for(const a of s.activities)out['a:'+a.id]=a
  for(const [k,r] of Object.entries(s.records))out['r:'+k]=r
  for(const [k,j] of Object.entries(s.journals))out['j:'+k]=j
+ for(const [id,item] of Object.entries(s.countdowns||{}))out['d:'+id]=item
  return out
 }
 function join(items,reminded={}){
@@ -15,6 +16,7 @@ function join(items,reminded={}){
  for(const [k,v] of Object.entries(items)){
   if(v==null)continue
   const id=k.slice(2)
+  if(k.startsWith('d:')){s.countdowns??={};s.countdowns[id]=v}
   if(k.startsWith('a:'))s.activities.push(v)
   if(k.startsWith('p:')&&['name','theme','bio','avatar'].includes(id))s.profile[id]=v
   if(k.startsWith('r:'))s.records[id]=v
@@ -44,7 +46,7 @@ function reconcile(local,base,remote,choice){
  for(const k of keys){
   const prior=base?.[k]??null, cloud=remote[k]??null
   let mine=data[k]??null
-  if(fresh)mine=cloud
+  if(fresh&&!k.startsWith('d:'))mine=cloud
   if(mine===null&&prior!==null&&!(k.startsWith('r:')&&local.reminded['clear|'+k.slice(2)]))mine=prior
   let value=mine
   if(equal(mine,prior))value=cloud

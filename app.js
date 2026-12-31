@@ -61,8 +61,69 @@ function activityCard({a,c,r},d){c=displayConfig(a,d,c);const s=R.completion(c,r
 function weekStrip(d){return '<div class="week-strip">'+R.week(d).map((x,i)=>'<button class="day '+(x===selected?'selected ':'')+(x===today()?'today':'')+'" data-action="select-date" data-date="'+x+'" '+(x>today()?'disabled':'')+'><small>'+dayNames[i]+'</small><strong>'+R.parseDate(x).getDate()+'</strong><span></span></button>').join('')+'</div>'}
 function chart(days){return '<div class="weekchart">'+days.map(d=>{const s=R.summary(state,d);return '<div class="chart-col" title="'+esc(fmtDate(d))+' — '+s.pct+'%"><span class="chart-value">'+(s.total?s.pct+'%':'—')+'</span><div class="chart-track"><div class="chart-fill '+(d===today()?'current':'')+'" style="height:'+s.pct+'%"></div></div><small>'+esc(fmtDate(d,{weekday:'short'}).slice(0,3))+'</small></div>'}).join('')+'</div>'}
 function metric(icon,value,label){return '<div class="metric"><span class="metric-icon">'+icon+'</span><div><strong>'+value+'</strong><span>'+label+'</span></div></div>'}
+function countdownDate(date){
+ return fmtDate(date,{day:'numeric',month:'short',year:'numeric'})
+}
+function renderCountdowns(){
+ const now=today()
+ const entries=Object.entries(state.countdowns||{}).filter(([,v])=>!v.deleted)
+ entries.sort(([,a],[,b])=>{
+  const pastA=a.target<now,pastB=b.target<now
+  if(pastA!==pastB)return pastA?1:-1
+  return (pastA?-1:1)*a.target.localeCompare(b.target)||a.name.localeCompare(b.name)
+ })
+ const add='<button class="plain" data-action="countdown-add">+ Add countdown</button>'
+ if(!entries.length)return '<div class="countdown-empty">'+add+'</div>'
+ const cards=entries.map(([id,item])=>{
+  const left=R.daysUntil(item.target,now)
+  const title=(left>0?'for ':'')+esc(item.name)
+  const unit=Math.abs(left)===1?'day':'days'
+  const label=left===0?'Today':Math.abs(left)+' '+unit+(left>0?' left':' ago')
+  return '<button class="countdown-card'+(left<0?' elapsed':'')+'" data-action="countdown-edit" data-id="'+esc(id)+'">'+
+   '<span class="countdown-value">'+label+'</span> <span class="countdown-info"><strong>'+title+'</strong><small>'+countdownDate(item.target)+'</small></span><span class="countdown-edit">Edit</span></button>'
+ }).join('')
+ return '<section class="countdown-panel"><div class="section-bar"><h2>Countdowns</h2>'+add+'</div><div class="countdown-list">'+cards+'</div></section>'
+}
+function editCountdown(id=''){
+ const item=state.countdowns?.[id]
+ if(id&&(!item||item.deleted))return
+ const current=today(),target=item?.target||'',remaining=target?R.daysUntil(target,current):0
+ openDialog(item?'Edit countdown':'Add countdown',
+  '<form class="form" id="countdownForm" data-id="'+esc(id)+'">'+
+  '<div><label for="countdownName">What are you counting down to?</label><input id="countdownName" required maxlength="100" placeholder="Enter a name" value="'+esc(item?.name||'')+'"></div>'+
+  '<div><label for="countdownMode">Set by</label><select id="countdownMode"><option value="days">Number of days</option><option value="date" '+(item?'selected':'')+'>Target date</option></select></div>'+
+  '<div id="cdDaysField"><label for="countdownDays">Days from today</label><input id="countdownDays" type="number" inputmode="numeric" required min="1" step="1" value="'+(remaining>0?remaining:'')+'"></div>'+
+  '<div id="cdDateField"><label for="countdownDate">Target date</label><input id="countdownDate" type="date" required min="'+(target&&target<current?target:current)+'" value="'+target+'"></div>'+
+  '<p id="countdownPreview" class="notice" aria-live="polite"></p>'+
+  '<div class="form-actions">'+(item?'<button type="button" class="danger" data-action="countdown-delete" data-id="'+esc(id)+'">Delete</button>':'')+
+  '<button type="button" class="secondary" data-action="close">Cancel</button><button class="primary" type="submit">Save countdown</button></div></form>','countdown')
+ updateCountdown()
+}
+function updateCountdown(){
+ const byDays=$('#countdownMode').value==='days'
+ const days=$('#countdownDays'),date=$('#countdownDate'),now=today()
+ $('#cdDaysField').hidden=days.disabled=!byDays
+ $('#cdDateField').hidden=date.disabled=byDays
+ const n=Number(days.value)
+ const target=byDays?(Number.isSafeInteger(n)&&n>0?R.shift(now,n):''):date.value
+ const valid=R.dateValid(target)&&target>=date.min
+ const left=valid?R.daysUntil(target,now):0
+ const label=left===0?'Today':Math.abs(left)+(Math.abs(left)===1?' day':' days')+(left<0?' ago':' left')
+ $('#countdownPreview').textContent=valid?label+' - '+countdownDate(target):'Choose a date or enter a whole number of days.'
+ return valid?target:null
+}
+function saveCountdown(id,item){
+ const previous=state.countdowns
+ state.countdowns={...previous,[id]:item}
+ if(!persist()){state.countdowns=previous;return}
+ closeDialog();render()
+ toast(item.deleted?'Countdown deleted.':'Countdown saved.')
+}
+document.addEventListener('input',e=>{
+ if(e.target.id==='countdownDays'||e.target.id==='countdownDate')updateCountdown()
+})
 function renderToday(){const items=R.getItems(state,selected,selected!==today()),completed=items.filter(x=>R.completion(x.c,x.r).done).length,s={total:items.length,done:completed,pct:items.length?Math.round(completed/items.length*100):0},streak=R.streak(state),j=journal(selected),visible=items.filter(x=>filter==='all'||(filter==='done'?R.completion(x.c,x.r).done:!R.completion(x.c,x.r).done));let h=new Date().getHours(),g=h<12?'Good morning':h<18?'Good afternoon':'Good evening';let phrase=s.pct===100&&s.total?'You did it today.':s.done?'Keep showing up.':'A fresh start awaits.';
-return top()+pageIntro(g+', '+(state.profile.name.trim().split(/\s+/)[0]||'there')+'.','Make today a little better than yesterday.',addBtn)+'<section class="hero"><div><div class="hero-kicker">✦ YOUR DAILY RHYTHM</div><h2>'+phrase+'</h2><p>'+ (selected===today()?'One small action at a time. Your progress adds up.':esc(fmtDate(selected))+' — review your recorded progress.')+'</p><div class="hero-count">'+s.done+' of '+s.total+' activities completed</div></div><div class="ring" style="--progress:'+s.pct+'%"><div class="ring-inner"><strong>'+s.pct+'%</strong><small>Daily goal</small></div></div></section><div class="metrics">'+metric('✓',s.done,'Completed')+metric('◷',s.total-s.done,'Remaining')+metric('🔥',streak,'Perfect days streak')+'</div>'+reportReady()+'<div class="dashboard-grid"><div><div class="section-bar"><div><h2>'+ (selected===today()?'Today’s routine':esc(fmtDate(selected,{weekday:'short',month:'short',day:'numeric'})))+'</h2><p>'+s.total+' scheduled activities</p></div><div class="button-stack" style="margin:0"><button class="icon-btn" data-action="week" data-dir="-1" aria-label="Previous week">‹</button><button class="icon-btn" data-action="week" data-dir="1" aria-label="Next week" '+(R.week(selected)[6]>=today()?'disabled':'')+'>›</button></div></div>'+weekStrip(selected)+'<div class="filters">'+[['all','All'],['pending','To do'],['done','Completed']].map(([k,n])=>'<button class="chip '+(filter===k?'active':'')+'" data-action="filter" data-filter="'+k+'">'+n+'</button>').join('')+'</div><div class="activity-list">'+(visible.length?visible.map(x=>activityCard(x,selected)).join(''):'<div class="empty"><strong>'+ (items.length?'Nothing in this view':'Nothing scheduled')+'</strong>'+ (items.length?'Try another filter.':'Add an activity or choose another day.')+(items.length?'':addBtn)+'</div>')+'</div></div><div class="right-stack"><section class="panel"><div class="section-bar"><div><h2>This week</h2><p>Last seven days</p></div><button class="plain" data-action="navigate" data-page="insights">View</button></div>'+chart(R.range(today(),7))+'</section><section class="panel"><h2>Daily check-in</h2><p class="caption">How are you feeling?</p><div class="mood-row">'+moods.map((v,i)=>'<button class="mood '+(j.mood===i?'selected':'')+'" data-action="mood" data-mood="'+i+'" aria-label="'+['Very low','Low','Okay','Good','Great'][i]+'" aria-pressed="'+(j.mood===i)+'">'+v+'</button>').join('')+'</div><textarea id="journalText" class="journal-text" maxlength="2000" placeholder="A thought about your day…">'+esc(j.note)+'</textarea><button class="secondary" data-action="journal" style="margin-top:8px;width:100%">Save reflection</button></section><figure class="tip"><img src="./assets/krishna-murali.png" alt="Sri Krishna playing his golden murali"><blockquote>&ldquo;The process is more important than the results. And if you take care of the process, you will get the results; the result is just a by-product of the process.&rdquo;</blockquote><figcaption>Srikrishna</figcaption></figure></div></div>'}
+return top()+pageIntro(g+', '+(state.profile.name.trim().split(/\s+/)[0]||'there')+'.','Make today a little better than yesterday.',addBtn)+'<section class="hero"><div><div class="hero-kicker">✦ YOUR DAILY RHYTHM</div><h2>'+phrase+'</h2><p>'+ (selected===today()?'One small action at a time. Your progress adds up.':esc(fmtDate(selected))+' — review your recorded progress.')+'</p><div class="hero-count">'+s.done+' of '+s.total+' activities completed</div></div><div class="ring" style="--progress:'+s.pct+'%"><div class="ring-inner"><strong>'+s.pct+'%</strong><small>Daily goal</small></div></div></section>'+renderCountdowns()+'<div class="metrics">'+metric('✓',s.done,'Completed')+metric('◷',s.total-s.done,'Remaining')+metric('🔥',streak,'Perfect days streak')+'</div>'+reportReady()+'<div class="dashboard-grid"><div><div class="section-bar"><div><h2>'+ (selected===today()?'Today’s routine':esc(fmtDate(selected,{weekday:'short',month:'short',day:'numeric'})))+'</h2><p>'+s.total+' scheduled activities</p></div><div class="button-stack" style="margin:0"><button class="icon-btn" data-action="week" data-dir="-1" aria-label="Previous week">‹</button><button class="icon-btn" data-action="week" data-dir="1" aria-label="Next week" '+(R.week(selected)[6]>=today()?'disabled':'')+'>›</button></div></div>'+weekStrip(selected)+'<div class="filters">'+[['all','All'],['pending','To do'],['done','Completed']].map(([k,n])=>'<button class="chip '+(filter===k?'active':'')+'" data-action="filter" data-filter="'+k+'">'+n+'</button>').join('')+'</div><div class="activity-list">'+(visible.length?visible.map(x=>activityCard(x,selected)).join(''):'<div class="empty"><strong>'+ (items.length?'Nothing in this view':'Nothing scheduled')+'</strong>'+ (items.length?'Try another filter.':'Add an activity or choose another day.')+(items.length?'':addBtn)+'</div>')+'</div></div><div class="right-stack"><section class="panel"><div class="section-bar"><div><h2>This week</h2><p>Last seven days</p></div><button class="plain" data-action="navigate" data-page="insights">View</button></div>'+chart(R.range(today(),7))+'</section><section class="panel"><h2>Daily check-in</h2><p class="caption">How are you feeling?</p><div class="mood-row">'+moods.map((v,i)=>'<button class="mood '+(j.mood===i?'selected':'')+'" data-action="mood" data-mood="'+i+'" aria-label="'+['Very low','Low','Okay','Good','Great'][i]+'" aria-pressed="'+(j.mood===i)+'">'+v+'</button>').join('')+'</div><textarea id="journalText" class="journal-text" maxlength="2000" placeholder="A thought about your day…">'+esc(j.note)+'</textarea><button class="secondary" data-action="journal" style="margin-top:8px;width:100%">Save reflection</button></section><figure class="tip"><img src="./assets/krishna-murali.png" alt="Sri Krishna playing his golden murali"><blockquote>&ldquo;The process is more important than the results. And if you take care of the process, you will get the results; the result is just a by-product of the process.&rdquo;</blockquote><figcaption>Srikrishna</figcaption></figure></div></div>'}
 function renderActivities(){const a=R.visibleActivities(state).filter(x=>cfg(x)&&!cfg(x).archived),arch=R.visibleActivities(state).filter(x=>cfg(x)?.archived&&!x.deleted);const row=(x,i,list)=>{const c=cfg(x);return '<article class="activity">'+itemIcon(c)+'<div class="activity-info"><h3>'+esc(c.name)+'</h3><small>'+esc(typeNames[c.type])+' · '+esc(R.targetLabel(c))+' · '+(c.days.length===7?'Daily':c.days.map(d=>dayNames[d]).join(', '))+'</small><span class="goal-tag '+(c.active?'badge-done':'')+'">'+(c.archived?'Archived':c.active?'Active':'Paused')+'</span></div><div class="activity-state">'+(!c.archived?'<button class="tiny-btn" data-action="move" data-id="'+esc(x.id)+'" data-dir="-1" aria-label="Move up" '+(i===0?'disabled':'')+'>↑</button><button class="tiny-btn" data-action="move" data-id="'+esc(x.id)+'" data-dir="1" aria-label="Move down" '+(i===list.length-1?'disabled':'')+'>↓</button>':'')+'<button class="track-btn" data-action="activity-menu" data-id="'+esc(x.id)+'" aria-label="Manage '+esc(c.name)+'">⋯</button></div></article>'};return top()+pageIntro('Your activities','Your routine, your rules. Add or edit anything.',addBtn)+'<div class="tab-page"><section><div class="section-bar"><h2>Current activities</h2><span class="caption">'+a.length+' total</span></div><div class="activity-list">'+(a.length?a.map((x,i)=>row(x,i,a)).join(''):'<div class="empty"><strong>Make it yours</strong>Add your first activity.'+addBtn+'</div>')+'</div></section>'+(arch.length?'<section><div class="section-bar"><h2>Archived</h2><span class="caption">History preserved</span></div><div class="activity-list">'+arch.map((x,i)=>row(x,i,arch)).join('')+'</div></section>':'')+'</div>'}
 function renderHistory(){const first=month+'-01',num=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate(),offset=R.dayIndex(first),items=R.getItems(state,selected,true),s=R.summary(state,selected);let cells=Array.from({length:offset},()=>'<div></div>').join('');for(let i=1;i<=num;i++){let d=month+'-'+String(i).padStart(2,'0'),v=R.summary(state,d);cells+='<button class="calendar-day '+(d===selected?'selected':'')+'" data-action="select-date" data-date="'+d+'" '+(d>today()?'disabled':'')+' aria-label="'+esc(fmtDate(d))+', '+v.done+' of '+v.total+' completed">'+i+'<div class="mini"><i style="width:'+v.pct+'%"></i></div></button>'}
 return top()+pageIntro('Your history','Look back at the days you showed up.')+'<div class="dashboard-grid"><section class="panel"><div class="calendar-head"><button class="icon-btn" data-action="month" data-dir="-1" aria-label="Previous month">‹</button><h2>'+esc(fmtDate(first,{month:'long',year:'numeric'}))+'</h2><button class="icon-btn" data-action="month" data-dir="1" aria-label="Next month" '+(month>=today().slice(0,7)?'disabled':'')+'>›</button></div><div class="calendar">'+dayNames.map(n=>'<div class="calendar-label">'+n+'</div>').join('')+cells+'</div></section><div class="right-stack"><section class="panel"><h2>'+esc(fmtDate(selected,{weekday:'short',month:'long',day:'numeric'}))+'</h2><p class="caption">'+s.done+' of '+s.total+' completed · '+s.pct+'%</p><div class="bar"><div style="width:'+s.pct+'%"></div></div><p class="caption" style="margin-top:12px">'+(journal(selected).mood!=null?'Mood '+moods[journal(selected).mood]:'No mood recorded')+'</p><p style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px">'+esc(journal(selected).note)+'</p></section></div></div><div class="section-bar" style="margin-top:22px"><h2>Daily activity records</h2></div><div class="activity-list">'+(items.length?items.map(x=>activityCard(x,selected)).join(''):'<div class="empty"><strong>No records for this day</strong>Choose a date on the calendar.</div>')+'</div>'}
@@ -308,9 +369,20 @@ async function syncOnce(choice){
  }
  conflict=null
  const desired=S.split(plan.result)
- const delta=reply.rev?plan.changes:desired
+ const delta=reply.rev?plan.changes:{...desired}
+ // Older projects reject unknown keys. Keep other changes flowing until
+ // the owner runs the updated SQL, without acknowledging unsent countdowns.
+ const pendingCountdowns=!reply.countdowns&&Object.keys(delta).some(k=>k.startsWith('d:'))
+ const confirmed={...desired}
+ if(pendingCountdowns){
+  for(const k of Object.keys(delta))if(k.startsWith('d:')){
+   delete delta[k]
+   if(remote[k])confirmed[k]=remote[k]
+   else delete confirmed[k]
+  }
+ }
  const writing=Object.keys(delta).length>0
- if(!reply.rev&&!reply.legacy&&(S.pristine(state)||(!state.activities.length&&!Object.keys(state.journals).length))){
+ if(!reply.rev&&!reply.legacy&&!Object.keys(state.countdowns||{}).length&&(S.pristine(state)||(!state.activities.length&&!Object.keys(state.journals).length))){
   status('Waiting for your first change · cloud is empty')
   return
  }
@@ -322,7 +394,7 @@ async function syncOnce(choice){
   // A later local edit must be compared to the version actually submitted.
   if(writing){
    const current=S.reconcile(state,S.split(JSON.parse(start)),desired)
-   if(!current.conflicts.length){saveLocal(current.result);state=current.result;await S.checkpoint(id,{rev:ack.rev,items:desired})}
+   if(!current.conflicts.length){saveLocal(current.result);state=current.result;await S.checkpoint(id,{rev:ack.rev,items:confirmed})}
   }
   queued=true;return
  }
@@ -333,12 +405,12 @@ async function syncOnce(choice){
   if($('#modal').hidden&&!document.activeElement?.matches?.('input,textarea,select'))render()
   else status('Cloud updates saved · reopen the page to refresh')
  }
- if(!prior||prior.rev!==ack.rev)await S.checkpoint(id,{rev:ack.rev,items:desired})
+ if(!prior||prior.rev!==ack.rev)await S.checkpoint(id,{rev:ack.rev,items:confirmed})
  if(!stillLinked(c))return
  const live=readCloud()
  live.saved=ack.saved
  storeCloud(live)
- status('Synced')
+ status(pendingCountdowns?'Countdowns saved locally. Run updated supabase.sql to sync them.':'Synced')
  if(dialogKind==='cloud'&&choice)cloudDialog()
 }
 async function syncNow(choice){
@@ -409,7 +481,10 @@ async function session(c){if(!c.session?.refresh_token)throw Error('Sign in firs
 
 function install(){if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.finally(()=>{deferredInstall=null});return}openDialog('Install raise Likhith','<div class="form"><p><strong>Android:</strong> Open the deployed site in Chrome, tap the three-dot menu, then choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p><p><strong>iPhone:</strong> Open Safari, tap Share, then Add to Home Screen.</p><p class="caption">The site must be hosted over HTTPS. Once installed, the app can open offline after the initial load.</p><button class="primary" data-action="close">Got it</button></div>')}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;if(b.tagName==='BUTTON'&&b.type==='submit'&&!b.closest('form'))e.preventDefault();const a=b.dataset.action,id=b.dataset.id,d=b.dataset.date;switch(a){
-case 'navigate':if(b.dataset.page==='insights')reportMode='overview';navigate(b.dataset.page);break;case 'open-report':openReport(b.dataset.kind,b.dataset.key);break;case 'report-overview':reportMode='overview';render();window.scrollTo(0,0);break;case 'report-html':await downloadReportHtml();break;case 'report-csv':downloadReportCsv();break;case 'report-print':printReport();break;case 'add':editActivity();break;case 'edit':editActivity(id);break;case 'close':closeDialog();break;case 'select-date':selected=d;month=d.slice(0,7);render();break;
+case 'navigate':if(b.dataset.page==='insights')reportMode='overview';navigate(b.dataset.page);break;case 'open-report':openReport(b.dataset.kind,b.dataset.key);break;case 'report-overview':reportMode='overview';render();window.scrollTo(0,0);break;case 'report-html':await downloadReportHtml();break;case 'report-csv':downloadReportCsv();break;case 'report-print':printReport();break;case 'countdown-add':editCountdown();break
+case 'countdown-edit':editCountdown(id);break
+case 'countdown-delete':if(confirm('Delete this countdown?'))saveCountdown(id,{deleted:true});break
+case 'add':editActivity();break;case 'edit':editActivity(id);break;case 'close':closeDialog();break;case 'select-date':selected=d;month=d.slice(0,7);render();break;
 case 'week':{let next=R.shift(selected,7*Number(b.dataset.dir));selected=next>today()?today():next;month=selected.slice(0,7);render();break}
 case 'month':{let x=R.parseDate(month+'-01');x.setMonth(x.getMonth()+Number(b.dataset.dir));month=R.dateKey(x).slice(0,7);selected=month===today().slice(0,7)?today():month+'-01';render();break}
 case 'review-copies':reviewCopies(b.dataset.ids);break
@@ -505,8 +580,15 @@ async function uploadPhoto(input){
   if(request===photoRequest)toast('Could not read this photo. Try another JPEG, PNG or WebP.')
  }finally{if(url)URL.revokeObjectURL(url)}
 }
-document.addEventListener('change',e=>{if(e.target.id==='profilePhoto')return uploadPhoto(e.target);if(e.target.id==='activityReminder'){readDraft();renderEditor()}else if(e.target.id==='reportPeriod'){choosePeriod(e.target.value);$('#reportPeriod')?.focus()}else if(e.target.id==='calendarReportKey'){reportKey=e.target.value;render()}else if(e.target.id==='includeReportNotes'){reportNotes=e.target.checked;render()}});
+document.addEventListener('change',e=>{if(e.target.id==='countdownMode')return updateCountdown();if(e.target.id==='profilePhoto')return uploadPhoto(e.target);if(e.target.id==='activityReminder'){readDraft();renderEditor()}else if(e.target.id==='reportPeriod'){choosePeriod(e.target.value);$('#reportPeriod')?.focus()}else if(e.target.id==='calendarReportKey'){reportKey=e.target.value;render()}else if(e.target.id==='includeReportNotes'){reportNotes=e.target.checked;render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;switch(f.id){
+case 'countdownForm':{
+ const name=$('#countdownName').value.trim(),target=updateCountdown()
+ if(!name){$('#countdownPreview').textContent='Enter a countdown name.';$('#countdownName').focus();return}
+ if(!target)return
+ saveCountdown(f.dataset.id||R.uid(),{name,target})
+ break
+}
 case 'insightDates':{
  const dates={start:f.elements.start.value,end:f.elements.end.value}
  try{RR.insightRange(state,'custom',today(),dates)}

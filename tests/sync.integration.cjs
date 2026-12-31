@@ -98,6 +98,22 @@ function device(s,configured=true){
  const old=await db.query('select payload from public.raise_backups')
  assert.deepEqual(old.rows[0].payload,s)
  console.log('PASS old snapshot merged, original preserved')
+ const countdown=legacy.elem('#countdownDays')
+ countdown.value='100'
+ legacy.elem('#countdownMode').value='days'
+ legacy.elem('#countdownDate').min=day
+ legacy.elem('#countdownName').value='Interview preparation'
+ await legacy.events.submit({preventDefault(){},target:{id:'countdownForm',dataset:{}}})
+ await legacy.click('sync-now')
+ await fresh.click('sync-now')
+ assert.deepEqual(fresh.get().countdowns,legacy.get().countdowns)
+ const [id]=Object.keys(fresh.get().countdowns)
+ assert.equal(fresh.get().countdowns[id].target,R.shift(day,100))
+ assert.deepEqual(Object.keys(writes.at(-1)),['d:'+id])
+ await fresh.click('countdown-delete',{id})
+ await fresh.click('sync-now');await legacy.click('sync-now')
+ assert.equal(legacy.get().countdowns[id].deleted,true)
+ console.log('PASS countdown upload and deletion across devices')
  await db.close()
  console.log('PASS app to PostgreSQL migration, second device, offline replay, conflict review, clear')
 })().catch(e=>{console.error(e);process.exitCode=1})

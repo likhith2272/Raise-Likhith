@@ -57,3 +57,18 @@ html.lock-cover body{visibility:hidden!important}
 #devicePanel .lock-code{overflow-wrap:anywhere;user-select:all;background:var(--surface2);padding:12px;border-radius:10px}
 #lockStatus{overflow-wrap:anywhere;font-size:14px}
 #lockStatus:empty{display:none}
+
+.countdown-empty{display:flex;justify-content:flex-end;margin:7px 0 -7px}
+.countdown-empty .plain,.countdown-panel .plain{padding-inline:4px;font-size:14px}
+.countdown-panel{margin-top:14px}
+.countdown-panel .section-bar{margin-bottom:6px}
+.countdown-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
+.countdown-card{width:100%;display:flex;align-items:center;text-align:left;gap:16px;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink)}
+.countdown-card:hover{border-color:var(--accent)}
+.countdown-value{padding:11px 13px;background:var(--accent-light);color:var(--accent);border-radius:12px;font-size:18px;font-weight:700;line-height:1.25;max-width:43%;text-align:center;font-variant-numeric:tabular-nums}
+.countdown-info{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px}
+.countdown-info small{display:block;margin-top:4px;color:var(--muted)}
+.countdown-edit{font-size:13px;font-weight:700;color:var(--accent)}
+.elapsed .countdown-value{background:var(--surface2);color:var(--muted)}
+#countdownForm .form-actions{flex-wrap:wrap}
+@media(max-width:540px){.countdown-card{padding:12px;gap:10px}.countdown-value{font-size:16px;padding:10px}.countdown-info{font-size:15px}.countdown-panel .section-bar h2{font-size:19px}}

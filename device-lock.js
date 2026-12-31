@@ -296,9 +296,54 @@ function profile(){
  '</p><div class="button-stack">'+(meta?button('lock','Lock now',true)+button('manage','Lock settings'):button('setup','Set up app lock'))+'</div></section>'
 }
 let idle=Date.now(),hiddenAt=0
+const HANDOFF='raise-reload-ticket'
+function deadline(last){
+ return meta.minutes>0?last+meta.minutes*60000:Infinity
+}
+function passToReload(){
+ if(!meta||!started||closed||changing||!key||meta.minutes===0)return
+ const worker=navigator.serviceWorker?.controller
+ const now=Date.now()
+ if(!worker||now<idle||now>=deadline(idle))return
+ try{
+  check()
+  const ticket=encode(random(32))
+  sessionStorage.setItem(HANDOFF,ticket)
+  worker.postMessage({type:'raise:handoff',ticket,salt:meta.salt,key,idle,until:Math.min(now+15000,deadline(idle))})
+ }catch{} // If session storage or the worker is unavailable, require verification.
+}
+function takeTicket(){
+ try{
+  const ticket=sessionStorage.getItem(HANDOFF)
+  sessionStorage.removeItem(HANDOFF)
+  return ticket
+ }catch{return null}
+}
+async function resumeReload(ticket){
+ try{
+  const worker=navigator.serviceWorker?.controller
+  if(!worker||!ticket||meta.minutes===0||performance.getEntriesByType('navigation')[0]?.type!=='reload')return lockScreen()
+  const reply=await new Promise((resolve,reject)=>{
+   const channel=new MessageChannel()
+   const timer=setTimeout(()=>{channel.port1.close();resolve(null)},1500)
+   channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data)}
+   worker.postMessage({type:'raise:resume',ticket,salt:meta.salt},[channel.port2])
+  })
+  const now=Date.now()
+  if(!reply||!Number.isFinite(reply.idle)||now<reply.idle||now>=deadline(reply.idle))return lockScreen()
+  key=reply.key
+  Raise.validateState(JSON.parse(storage.getItem(DATA)))
+  idle=reply.idle
+ }catch{
+  key=null
+  return lockScreen()
+ }
+ launch(idle)
+}
 function relock(){
  if(closed)return
  closed=true
+ takeTicket()
  document.documentElement.classList.add('lock-cover')
  panel.close();panel.replaceChildren()
  if(key)key.fill(0)
@@ -309,15 +354,16 @@ function checkTime(){
  if(!started||!meta||closed)return
  if((meta.minutes===0&&hiddenAt)||(meta.minutes>0&&Date.now()-idle>=meta.minutes*60000))relock()
 }
-function touch(){
+function touch(event){
+ if(event.type==='keydown'&&(event.key==='F5'||((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='r')))return
  if(!started||!meta||closed||document.hidden)return
  checkTime()
  idle=Date.now()
 }
-function launch(){
+function launch(lastActivity=Date.now()){
  if(started)return
  started=true
- idle=Date.now()
+ idle=lastActivity
  startApp()
  if(meta)setInterval(checkTime,1000)
 }
@@ -333,7 +379,8 @@ document.addEventListener('visibilitychange',()=>{
  }
 })
 for(const event of ['keydown','pointerdown','input','wheel','touchmove'])document.addEventListener(event,touch,{capture:true,passive:true})
-window.addEventListener('pagehide',()=>{
+window.addEventListener('pagehide',event=>{
+ if(!event.persisted)passToReload()
  if(meta&&started)document.documentElement.classList.add('lock-cover')
 })
 window.addEventListener('pageshow',e=>{if(e.persisted&&meta&&started)relock()})
@@ -356,18 +403,19 @@ document.addEventListener('click',e=>{
  const action=buttonEl.dataset.lock
  if(action==='manage'){
   show('Lock settings',form('timeout',timing(meta.minutes)+submit('Save delay'))+
-   '<p class="caption">Immediate locks when you leave the app. Timed options also lock after inactivity. Opening the app again always requires verification.</p>'+button('disable','Disable app lock'),true)
+   '<p class="caption">Timed locks count inactivity across refreshes. Immediate locks when you leave or reload. Closing and reopening requires verification.</p>'+button('disable','Disable app lock'),true)
  }else act(action)
 })
 function boot(start,project){
  startApp=start
  startApp.project=project
+ const ticket=takeTicket()
  const hash=new URLSearchParams(location.hash.slice(1))
  if(hash.get('type')==='recovery'&&hash.get('access_token')){
   recoveryToken=hash.get('access_token')
   history.replaceState(null,'',location.pathname+'#profile')
   show('Reset password',form('reset','<label>New password<input type="password" name="new" minlength="8" autocomplete="new-password" required></label><label>Confirm new password<input type="password" name="again" minlength="8" autocomplete="new-password" required></label>'+submit('Save password'))+button('reload','Cancel'))
- }else if(meta)lockScreen()
+ }else if(meta)resumeReload(ticket)
  else if(fields.some(n=>raw.getItem(n)?.startsWith(prefix)))show('Lock settings missing','<p>Local data is encrypted. Use your synced account in another browser. Do not clear this browser.</p>')
  else launch()
 }
